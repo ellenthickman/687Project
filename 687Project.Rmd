@@ -22,7 +22,7 @@ knitr::opts_chunk$set(
 ```
 
 ## 2. Import CVFS data: Labour Outmigration, Agricultural Productivity and Food Security, Nepal, 2064-2072
-```{r}
+```{r, include = FALSE}
 # A. Load data
 github_remittance_url <- paste0(
   "https://github.com/ellenthickman/687Project/raw/",
@@ -839,7 +839,12 @@ table(model_data$time_f)
 ```
 
 ####Empty Model (Unconditional Model)
-
+$$
+y_{ij}= u_{0j} + e_{ij}\\
+\mu_{0j} \sim N\left( {0},
+\sigma_0^2 \right)\\
+e_{ij} \sim N(0, \sigma^2)
+$$
 ```{r}
 # Random intercept only
 m0 <- lmer(
@@ -864,7 +869,12 @@ cat("ICC:", ICC, "\n")
 ```
 
 ####Add Level-1 Fixed Effects
-
+$$
+y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + e_{ij}\\
+\mu_{0j} \sim N\left( {0},
+\sigma_0^2 \right)\\
+e_{ij} \sim N(0, \sigma^2)
+$$
 ```{r}
 # Time, remittances, labor, farm technology and land
 m1 <- lmer(
@@ -909,9 +919,44 @@ summary(m2)
 anova(m1, m2, refit = FALSE)
 ```
 
-```{r}
 # M3: Random Intercept + Remittance and Labor Random Slopes
+$$
+y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_rem} + u_{2j}{log\_labor} + e_{ij}
+$$
 
+$$
+\left( \begin{matrix} \mu_{0j}\\
+\mu_{1j}\\
+\mu_{2j}
+\end{matrix}
+\right)
+\sim N\left( \left( \begin{matrix}
+0\\
+0\\
+0\\
+\end{matrix} \right),
+\left (\begin{matrix}
+\sigma_0^2 & \sigma_{01} & \sigma_{02} \\
+\sigma_{01} & \sigma_1^2 & \sigma_{12} \\
+\sigma_{02} & \sigma_{12} & \sigma_2^2
+\end{matrix} \right) \equiv D \right)
+$$
+
+$$
+e_i \sim N\left( \left[\begin{matrix}
+0 \\
+0 \\
+0 \\
+0\\
+\end{matrix} \right],\left [\begin{matrix}
+\sigma^2 & \sigma^2\rho & \sigma^2\rho^2 & \sigma^2\rho^3 \\
+\sigma^2\rho & \sigma^2 & \sigma^2\rho & \sigma^2\rho^2 \\
+\sigma^2\rho^2 & \sigma^2\rho & \sigma^2 & \sigma^2\rho \\
+\sigma^2\rho^3 & \sigma^2\rho^2 & \sigma^2\rho & \sigma^2 \\
+\end{matrix} \right] \right)
+$$
+
+```{r}
 m3 <- lmer(
   log_gfp ~ time_f + log_rem +
     log_labor + farm_tech + log_land +
@@ -926,8 +971,46 @@ summary(m3)
 ```{r}
 anova(m2, m3, refit = FALSE)
 ```
-```{r}
 # M4: Random Intercept + Three Random Slopes
+$$
+y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_rem} + u_{2j}{log\_labor} + u_{3j}{farm\_tech} + e_{ij}
+$$
+
+$$
+\left( \begin{matrix} \mu_{0j}\\
+\mu_{1j}\\
+\mu_{2j}\\
+\mu_{3j}
+\end{matrix}
+\right)
+\sim N\left( \left( \begin{matrix}
+0\\
+0\\
+0\\
+0
+\end{matrix} \right),
+\left (\begin{matrix}
+\sigma_0^2 & \sigma_{01} & \sigma_{02} & \sigma_{03} \\
+\sigma_{01} & \sigma_1^2 & \sigma_{12} & \sigma_{13} \\
+\sigma_{02} & \sigma_{12} & \sigma_2^2 & \sigma_{23} \\
+\sigma_{03} & \sigma_{13} & \sigma_{23} & \sigma_3^2 
+\end{matrix} \right) \equiv D \right)
+$$
+
+$$
+e_i \sim N\left( \left[\begin{matrix}
+0 \\
+0 \\
+0 \\
+0\\
+\end{matrix} \right],\left [\begin{matrix}
+\sigma^2 & \sigma^2\rho & \sigma^2\rho^2 & \sigma^2\rho^3 \\
+\sigma^2\rho & \sigma^2 & \sigma^2\rho & \sigma^2\rho^2 \\
+\sigma^2\rho^2 & \sigma^2\rho & \sigma^2 & \sigma^2\rho \\
+\sigma^2\rho^3 & \sigma^2\rho^2 & \sigma^2\rho & \sigma^2 \\
+\end{matrix} \right] \right)
+$$
+```{r}
 m4 <- lmer(
   log_gfp ~ time_f + log_rem +
     log_labor + farm_tech + log_land +
@@ -943,9 +1026,44 @@ summary(m4)
 # Compare M3 and M4
 anova(m3, m4, refit = FALSE)
 ```
+# M5: Only keep the random slopes of labor and farm_tech
+$$
+y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_labor} + u_{2j}{farm\_tech} + e_{ij}
+$$
+
+$$
+\left( \begin{matrix} \mu_{0j}\\
+\mu_{1j}\\
+\mu_{2j}
+\end{matrix}
+\right)
+\sim N\left( \left( \begin{matrix}
+0\\
+0\\
+0\\
+\end{matrix} \right),
+\left (\begin{matrix}
+\sigma_0^2 & \sigma_{01} & \sigma_{02} \\
+\sigma_{01} & \sigma_1^2 & \sigma_{12} \\
+\sigma_{02} & \sigma_{12} & \sigma_2^2
+\end{matrix} \right) \equiv D \right)
+$$
+
+$$
+e_i \sim N\left( \left[\begin{matrix}
+0 \\
+0 \\
+0 \\
+0\\
+\end{matrix} \right],\left [\begin{matrix}
+\sigma^2 & \sigma^2\rho & \sigma^2\rho^2 & \sigma^2\rho^3 \\
+\sigma^2\rho & \sigma^2 & \sigma^2\rho & \sigma^2\rho^2 \\
+\sigma^2\rho^2 & \sigma^2\rho & \sigma^2 & \sigma^2\rho \\
+\sigma^2\rho^3 & \sigma^2\rho^2 & \sigma^2\rho & \sigma^2 \\
+\end{matrix} \right] \right)
+$$
 
 ```{r}
-# M5: Only keep the random slopes of labor and farm_tech
 m5 <- lmer(
   log_gfp ~ time_f + log_rem + log_labor + farm_tech + log_land +
     (1 + log_labor + farm_tech | hhid),
@@ -956,11 +1074,40 @@ m5 <- lmer(
 
 summary(m5)
 isSingular(m5)
-
-anova(m4, m5, refit = FALSE)
 ```
 
+```{r mlm-table, echo=FALSE, message=FALSE, warning=FALSE}
+library(lmerTest)
+library(modelsummary)
 
+# 1. Store your 5 models
+models <- list(
+  "Model 1" = m1,
+  "Model 2" = m2,
+  "Model 3" = m3,
+  "Model 4" = m4,
+  "Model 5" = m5
+)
+
+# 3. Render directly into your knitted document
+modelsummary(
+  models,
+  estimate  = "{estimate}{stars}",
+  statistic = "({std.error})",
+  gof_omit  = "DF|Deviance|Log.Lik.|F|RMSE",
+  stars     = c('*' = .05, '**' = .01, '***' = .001),
+  title     = "Multilevel Models Predicting Outcome",
+  notes     = "Note. Standard errors in parentheses. * p < .05, ** p < .01, *** p < .001."
+)
+```
+
+Across the five models run, Model 4 yields the best fit in terms of the lowest AIC and BIC values (68,001.3 and 68,175.3, respectively). Additionally, the Likelihood Ratio Tests (see Tables) between Model 3 and Model 4 and Model 4 and Model 5 yield significance values less than 0.001. The difference between Model 4 and Model 5 indicates that removing logged remittances from the model decreases the model fit -- supporting the hypothesis that household level remittances do explain gross farm products. 
+
+```{r}
+anova(m3, m4, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 3 and 4")
+
+anova(m4, m5, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 4 and 5")
+```
 
 
 
