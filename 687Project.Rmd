@@ -944,22 +944,262 @@ summary(m4)
 anova(m3, m4, refit = FALSE)
 ```
 
+### Lagged remittance model
 ```{r}
-# M5: Only keep the random slopes of labor and farm_tech
-m5 <- lmer(
-  log_gfp ~ time_f + log_rem + log_labor + farm_tech + log_land +
-    (1 + log_labor + farm_tech | hhid),
-  data = model_data,
-  REML = TRUE,
-  control = lmerControl(optimizer = "bobyqa")
-)
+# Prepare the sample for the lagged model
+lag_model_data <- analysis_data |>
+  filter(
+    year >= 65,
+    year <= 71,
+    is.finite(log_gfp),
+    is.finite(log_rem_lag),
+    is.finite(log_labor),
+    is.finite(farm_tech),
+    is.finite(log_land),
+    !is.na(hhid)
+  ) |>
+  mutate(
+    hhid = factor(hhid),
+    time_f = factor(year)
+  ) |>
+  droplevels()
 
-summary(m5)
-isSingular(m5)
-
-anova(m4, m5, refit = FALSE)
+# Check the sample
+cat("Observations:", nrow(lag_model_data), "\n")
+cat("Households:", n_distinct(lag_model_data$hhid), "\n")
+table(lag_model_data$time_f)
 ```
 
+```{r}
+# Random-intercept model with previous-year remittances
+lag_m1 <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 | hhid),
+  data = lag_model_data,
+  REML = TRUE
+)
+
+summary(lag_m1)
+
+# Basic checks
+isSingular(lag_m1)
+lag_m1@optinfo$conv$lme4$messages
+```
+```{r}
+# Residuals versus fitted values
+plot(
+  fitted(lag_m1),
+  resid(lag_m1),
+  xlab = "Fitted values",
+  ylab = "Residuals",
+  main = "Lag model: residuals vs fitted",
+  pch = 16,
+  cex = 0.3,
+  col = rgb(0, 0, 0, 0.2)
+)
+
+abline(h = 0, col = "red", lwd = 2)
+
+# Q-Q plot
+qqnorm(
+  resid(lag_m1),
+  main = "Lag model: residual Q-Q plot",
+  pch = 16,
+  cex = 0.3,
+  col = rgb(0, 0, 0, 0.2)
+)
+
+qqline(resid(lag_m1), col = "red", lwd = 2)
+```
+```{r}
+# Lag M2: random intercept and random slope for lagged remittances
+
+lag_m2 <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 + log_rem_lag | hhid),
+  data = lag_model_data,
+  REML = TRUE
+)
+
+summary(lag_m2)
+
+# Check for singularity and convergence messages
+isSingular(lag_m2)
+lag_m2@optinfo$conv$lme4$messages
+```
+```{r}
+# Compare random-intercept and random-slope models
+anova(lag_m1, lag_m2, refit = FALSE)
+```
+```{r}
+# Lag M3: add a random slope for hired labor
+
+lag_m3 <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 + log_rem_lag + log_labor | hhid),
+  data = lag_model_data,
+  REML = TRUE
+)
+
+summary(lag_m3)
+
+isSingular(lag_m3)
+lag_m3@optinfo$conv$lme4$messages
+
+# Compare M2 and M3
+anova(lag_m2, lag_m3, refit = FALSE)
+```
+
+```{r}
+# Lag M4: add a random slope for farm technology
+
+lag_m4 <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 + log_rem_lag + log_labor + farm_tech | hhid),
+  data = lag_model_data,
+  REML = TRUE
+)
+
+summary(lag_m4)
+
+isSingular(lag_m4)
+lag_m4@optinfo$conv$lme4$messages
+
+# Compare M3 and M4
+anova(lag_m3, lag_m4, refit = FALSE)
+```
+```{r}
+# Lag M4: residuals versus fitted values
+plot(
+  fitted(lag_m4),
+  resid(lag_m4),
+  xlab = "Fitted values",
+  ylab = "Residuals",
+  main = "Lag M4: residuals vs fitted",
+  pch = 16,
+  cex = 0.3,
+  col = rgb(0, 0, 0, 0.2)
+)
+
+abline(h = 0, col = "red", lwd = 2)
+
+# Lag M4: normal Q-Q plot
+qqnorm(
+  resid(lag_m4),
+  main = "Lag M4: residual Q-Q plot",
+  pch = 16,
+  cex = 0.3,
+  col = rgb(0, 0, 0, 0.2)
+)
+
+qqline(resid(lag_m4), col = "red", lwd = 2)
+```
+
+
+```{r}
+# Create an indicator for positive sales
+lag_two_part_data <- lag_model_data |>
+  mutate(
+    any_sales = if_else(gfp > 0, 1L, 0L)
+  )
+
+# Check how many observations have zero and positive sales
+lag_two_part_data |>
+  count(any_sales) |>
+  mutate(
+    percentage = 100 * n / sum(n)
+  ) |>
+  knitr::kable(
+    digits = 2,
+    caption = "Sales status in the lagged analysis sample"
+  )
+
+# Part 1: whether the household had positive sales
+
+lag_sales_binary <- glmer(
+  any_sales ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 | hhid),
+  data = lag_two_part_data,
+  family = binomial(link = "logit"),
+  control = glmerControl(
+    optimizer = "bobyqa",
+    optCtrl = list(maxfun = 100000)
+  )
+)
+
+summary(lag_sales_binary)
+
+# Basic checks
+isSingular(lag_sales_binary)
+lag_sales_binary@optinfo$conv$lme4$messages
+```
+```{r}
+# Keep only observations with positive sales
+lag_positive_data <- lag_two_part_data |>
+  filter(gfp > 0) |>
+  droplevels()
+
+# Check the positive-sales sample
+cat(
+  "Positive-sales observations:",
+  nrow(lag_positive_data),
+  "\n"
+)
+
+cat(
+  "Households with positive sales:",
+  n_distinct(lag_positive_data$hhid),
+  "\n"
+)
+
+table(lag_positive_data$time_f)
+
+# Part 2: amount of sales among positive observations
+lag_sales_amount <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 | hhid),
+  data = lag_positive_data,
+  REML = TRUE
+)
+
+summary(lag_sales_amount)
+
+# Basic checks
+isSingular(lag_sales_amount)
+lag_sales_amount@optinfo$conv$lme4$messages
+plot(
+  fitted(lag_sales_amount),
+  resid(lag_sales_amount),
+  xlab = "Fitted values",
+  ylab = "Residuals",
+  main = "Lag positive-sales model: residuals vs fitted",
+  pch = 16,
+  cex = 0.3,
+  col = rgb(0, 0, 0, 0.2)
+)
+
+abline(h = 0, col = "red", lwd = 2)
+
+qqnorm(
+  resid(lag_sales_amount),
+  main = "Lag positive-sales model: residual Q-Q plot",
+  pch = 16,
+  cex = 0.3,
+  col = rgb(0, 0, 0, 0.2)
+)
+
+qqline(
+  resid(lag_sales_amount),
+  col = "red",
+  lwd = 2
+)
+```
 
 
 
