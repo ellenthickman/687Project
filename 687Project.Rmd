@@ -38,6 +38,9 @@ remit_w <- temp_env[[loaded_names[1]]]
 # B. Select variables
 tv_prefixes <- c(
 
+  # Farming
+  "A1_",
+  
   # Land
   "A10_",
 
@@ -213,6 +216,46 @@ remit_l <- remit_l |>
       na.rm = FALSE
     )
   )
+
+# Check the revised GFP
+remit_l |>
+  group_by(year) |>
+  summarise(
+    total = n(),
+    gfp_available = sum(!is.na(gfp)),
+    gfp_missing = sum(is.na(gfp)),
+    gfp_zero = sum(gfp == 0, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  knitr::kable(
+    caption = "Availability of corrected GFP by year"
+  )
+
+## v. Delete households who aren't farming for all years
+remit_l <- remit_l %>%
+  group_by(HHID) %>%
+  filter(!all(A1_ == "(00) No", na.rm = TRUE)) %>%
+  ungroup()
+
+# Check the revised GFP
+remit_l |>
+  group_by(year) |>
+  summarise(
+    total = n(),
+    gfp_available = sum(!is.na(gfp)),
+    gfp_missing = sum(is.na(gfp)),
+    gfp_zero = sum(gfp == 0, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  knitr::kable(
+    caption = "Availability of corrected GFP by year"
+  )
+
+## v. Delete farms who haven't made money across all years
+remit_l <- remit_l %>%
+  group_by(HHID) %>%
+  filter(!all(gfp == 0, na.rm = TRUE)) %>%
+  ungroup()
 
 # Check the revised GFP
 remit_l |>
@@ -647,7 +690,7 @@ analysis_data <- analysis_data %>%
   left_join(rem_lag_data, by = c("hhid", "year")) %>%
   mutate(log_rem_lag = log1p(rem_lag))
 
-#check curren and previous-year remittances
+#check current and previous-year remittances
 analysis_data %>%
   select(hhid, year, rem, rem_lag) %>%
   head(10)
