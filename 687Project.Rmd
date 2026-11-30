@@ -228,7 +228,7 @@ remit_l |>
     .groups = "drop"
   ) |>
   knitr::kable(
-    caption = "Availability of corrected GFP by year"
+    caption = "GFP availability by year: before filtering"
   )
 
 ## v. Delete households who aren't farming for all years
@@ -248,10 +248,10 @@ remit_l |>
     .groups = "drop"
   ) |>
   knitr::kable(
-    caption = "Availability of corrected GFP by year"
+    caption = "GFP availability by year: after removing non-farming households"
   )
 
-## v. Delete farms who haven't made money across all years
+## vi. Delete farms who haven't made money across all years
 remit_l <- remit_l %>%
   group_by(HHID) %>%
   filter(!all(gfp == 0, na.rm = TRUE)) %>%
@@ -268,12 +268,13 @@ remit_l |>
     .groups = "drop"
   ) |>
   knitr::kable(
-    caption = "Availability of corrected GFP by year"
+    caption = "GFP availability by year: after removing households with no sales"
   )
 
 remit_l <- remit_l |>
   select(-any_of(gfp_vars))
 ```
+We restrict the analysis sample in two steps. First, we drop households that reported no farming activity in every year (2,255 to 1,795 households). Second, we drop households that reported zero farm sales in every observed year (1,795 to 1,290 households). The results therefore apply to households that sold farm products in at least one year.
 
 ```{r}
 # B. Rename variables
@@ -323,9 +324,11 @@ remit_l |>
   kable(caption = "Summary of land owned by year (Katha)")
 
 ## ii. View who has changed in land ownership over the years
-remit_l |>
+land_change <- remit_l |>
   group_by(hhid) |>
-  summarize(distinct_values = n_distinct(land_owned, na.rm = TRUE)) |>
+  summarize(distinct_values = n_distinct(land_owned, na.rm = TRUE))
+
+land_change |>
   count(distinct_values)
 
 tv_land <- remit_l |>
@@ -349,7 +352,7 @@ remit_l <- remit_l |>
   ) |>
   ungroup()
 ```
-We have 571 (25%) of households whose landownership changes across the 9 years. Does it change drastically? Do we take the starting value, end value, or average?
+Of the `r nrow(land_change)` households, `r sum(land_change$distinct_values > 1)` (`r round(100 * mean(land_change$distinct_values > 1))`%) report a change in land owned across the 8 survey years (2064–2071), and most of them (`r sum(land_change$distinct_values == 2)` households) change only once. We therefore use each household's average land owned across years (`land_avg`) as a time-invariant household-level measure.
 
 
 ## 5. Descriptive statistics
@@ -952,7 +955,8 @@ m2 <- lmer(
     log_labor + farm_tech + log_land +
     (1 + log_rem | hhid),
   data = model_data,
-  REML = TRUE
+  REML = TRUE,
+  control = lmerControl(optimizer = "bobyqa")
 )
 
 summary(m2)
@@ -1005,7 +1009,8 @@ m3 <- lmer(
     log_labor + farm_tech + log_land +
     (1 + log_rem + log_labor | hhid),
   data = model_data,
-  REML = TRUE
+  REML = TRUE,
+  control = lmerControl(optimizer = "bobyqa")
 )
 
 summary(m3)
@@ -1059,7 +1064,8 @@ m4 <- lmer(
     log_labor + farm_tech + log_land +
     (1 + log_rem + log_labor + farm_tech | hhid),
   data = model_data,
-  REML = TRUE
+  REML = TRUE,
+   control = lmerControl(optimizer = "bobyqa")
 )
 
 summary(m4)
@@ -1145,7 +1151,7 @@ modelsummary(
 )
 ```
 
-Across the five models run, Model 4 yields the best fit in terms of the lowest AIC and BIC values (68,001.3 and 68,175.3, respectively). Additionally, the Likelihood Ratio Tests (see Tables) between Model 3 and Model 4 and Model 4 and Model 5 yield significance values less than 0.001. The difference between Model 4 and Model 5 indicates that removing logged remittances from the model decreases the model fit -- supporting the hypothesis that household level remittances do explain gross farm products. 
+Across the five models run, Model 4 yields the best fit, with the lowest AIC and BIC values (45,894.0 and 46,057.7, respectively). The Likelihood Ratio Tests between Model 3 and Model 4 and between Model 4 and Model 5 are both significant (p < .001). Because Model 4 and Model 5 differ only in the random slope for logged remittances, this shows that the effect of remittances varies across households. However, the fixed effect of logged remittances is small and not significant ($\beta$ = -0.007, p = .33), so we find no evidence that remittances are associated with gross farm product on average. Hired labor, farm technology, and land owned are all positively and significantly associated with gross farm product (p < .001). 
 
 ```{r}
 anova(m3, m4, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 3 and 4")
