@@ -863,7 +863,7 @@ library(knitr)
 model_data <- analysis_data |>
   filter(
     is.finite(log_gfp),
-    is.finite(log_rem),
+    is.finite(log_rem_lag),
     is.finite(log_labor),
     is.finite(farm_tech),
     is.finite(log_land),
@@ -916,7 +916,7 @@ cat("ICC:", ICC, "\n")
 
 ####Add Level-1 Fixed Effects
 $$
-y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + e_{ij}\\
+y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + e_{ij}\\
 \mu_{0j} \sim N\left( {0},
 \sigma_0^2 \right)\\
 e_{ij} \sim N(0, \sigma^2)
@@ -924,7 +924,7 @@ $$
 ```{r}
 # Time, remittances, labor, farm technology and land
 m1 <- lmer(
-  log_gfp ~ time_f + log_rem +
+  log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
     (1 | hhid),
   data = model_data,
@@ -951,9 +951,9 @@ BIC(m0_ml, m1_ml)
 ```{r}
 # Step 2: Random intercept + random slope for remittances
 m2 <- lmer(
-  log_gfp ~ time_f + log_rem +
+  log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
-    (1 + log_rem | hhid),
+    (1 + log_rem_lag | hhid),
   data = model_data,
   REML = TRUE,
   control = lmerControl(optimizer = "bobyqa")
@@ -968,7 +968,7 @@ anova(m1, m2, refit = FALSE)
 
 # M3: Random Intercept + Remittance and Labor Random Slopes
 $$
-y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_rem} + u_{2j}{log\_labor} + e_{ij}
+y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_rem\_lag} + u_{2j}{log\_labor} + e_{ij}
 $$
 
 $$
@@ -1005,9 +1005,9 @@ $$
 
 ```{r}
 m3 <- lmer(
-  log_gfp ~ time_f + log_rem +
+  log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
-    (1 + log_rem + log_labor | hhid),
+    (1 + log_rem_lag + log_labor | hhid),
   data = model_data,
   REML = TRUE,
   control = lmerControl(optimizer = "bobyqa")
@@ -1021,7 +1021,7 @@ anova(m2, m3, refit = FALSE)
 ```
 # M4: Random Intercept + Three Random Slopes
 $$
-y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_rem} + u_{2j}{log\_labor} + u_{3j}{farm\_tech} + e_{ij}
+y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_rem\_lag} + u_{2j}{log\_labor} + u_{3j}{farm\_tech} + e_{ij}
 $$
 
 $$
@@ -1060,9 +1060,9 @@ e_i \sim N\left( \left[\begin{matrix}
 $$
 ```{r}
 m4 <- lmer(
-  log_gfp ~ time_f + log_rem +
+  log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
-    (1 + log_rem + log_labor + farm_tech | hhid),
+    (1 + log_rem_lag + log_labor + farm_tech | hhid),
   data = model_data,
   REML = TRUE,
    control = lmerControl(optimizer = "bobyqa")
@@ -1077,7 +1077,7 @@ anova(m3, m4, refit = FALSE)
 ```
 # M5: Only keep the random slopes of labor and farm_tech
 $$
-y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_labor} + u_{2j}{farm\_tech} + e_{ij}
+y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_labor} + u_{2j}{farm\_tech} + e_{ij}
 $$
 
 $$
@@ -1115,7 +1115,7 @@ $$
 ### Model 5
 ```{r}
 m5 <- lmer(
-  log_gfp ~ time_f + log_rem + log_labor + farm_tech + log_land +
+  log_gfp ~ time_f + log_rem_lag + log_labor + farm_tech + log_land +
     (1 + log_labor + farm_tech | hhid),
   data = model_data,
   REML = TRUE,
@@ -1151,7 +1151,7 @@ modelsummary(
 )
 ```
 
-Across the five models run, Model 4 yields the best fit, with the lowest AIC and BIC values (45,894.0 and 46,057.7, respectively). The Likelihood Ratio Tests between Model 3 and Model 4 and between Model 4 and Model 5 are both significant (p < .001). Because Model 4 and Model 5 differ only in the random slope for logged remittances, this shows that the effect of remittances varies across households. However, the fixed effect of logged remittances is small and not significant ($\beta$ = -0.007, p = .33), so we find no evidence that remittances are associated with gross farm product on average. Hired labor, farm technology, and land owned are all positively and significantly associated with gross farm product (p < .001). 
+Across the five models run, Model 4 yields the best fit, with the lowest AIC and BIC values (45,828.0 and 45,991.7, respectively). The Likelihood Ratio Tests between Model 3 and Model 4 and between Model 4 and Model 5 are both significant (p < .001). Because Model 4 and Model 5 differ only in the random slope for lagged remittances, this shows that the effect of remittances varies across households. However, the fixed effect of lagged (previous-year) logged remittances is small and not significant ($\beta$ = -0.009, p = .27), so we find no evidence that remittances received in the previous year are associated with gross farm product on average. Hired labor, farm technology, and land owned are all positively and significantly associated with gross farm product (p < .001).
 
 ```{r}
 anova(m3, m4, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 3 and 4")
