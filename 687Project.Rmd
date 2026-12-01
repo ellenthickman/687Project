@@ -30,6 +30,10 @@ knitr::opts_chunk$set(
   echo = FALSE,
   message = FALSE,
   warning = FALSE,
+  fig.width = 5,
+  fig.height = 3.2,
+  out.width = "75%",
+  fig.align = "center",
   fig.pos = "H"
 )
 ```
@@ -501,7 +505,7 @@ remit_l |>
   kable(caption = "Summary of Gross Farm Product by year (Rupees)")
 ```
 
-#### B. Remittances
+### B. Remittances
 
 ```{r, include = FALSE}
 remit_l |>
@@ -527,7 +531,7 @@ rem_plot <- remit_l |>
   ) +
   labs(
     title = "Distribution of remittances (orginal scale)",
-    subtitle = "years 63-72 combined",
+    subtitle = "Years 2063-2071 combined",
     x = "Remittances (Rupees)",
     y = "Number of observations"
   ) +
@@ -578,7 +582,7 @@ farm_tech_all_years_plot <- remit_l |>
   ggplot(aes(x = factor(farm_tech))) +
   geom_bar(fill = "skyblue") +
   labs(
-    title = "Distribution of farm technology indicator (years 64-72 combined)",
+    title = "Distribution of farm technology indicator (years 63-72 combined)",
     x = "Number of machinery types used",
     y = "Number of observations"
   ) +
