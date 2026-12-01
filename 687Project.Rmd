@@ -5,6 +5,8 @@ date: "2026-09-12"
 output:
   pdf_document: default
   word_document: default
+header-includes:
+  - \usepackage{float}
 ---
 ## Introduction
 
@@ -477,8 +479,9 @@ We began with an unconditional random-intercept model and then added lagged remi
 
 We compared model fit using AIC, BIC, and likelihood ratio tests. We also checked for singularity and convergence warnings. Comparisons of random-effects structures were interpreted cautiously because variance parameters can lie on the boundary of the parameter space.
 
+### Descriptive statistics
+```{r, include = FALSE}
 #### A. Gross farm productivity 
-```{r, echo=FALSE}
 remit_l |>
   group_by(year) |>
   summarise(
@@ -493,8 +496,8 @@ remit_l |>
   kable(caption = "Summary of Gross Farm Product by year (Rupees)")
 ```
 
-#### B. Remittances
 ```{r, include = FALSE}
+#### B. Remittances
 remit_l |>
   group_by(year) |>
   summarise(
@@ -525,27 +528,37 @@ rem_plot <- remit_l |>
   theme_classic()
 rem_plot
 ```
-
-```{r, echo=FALSE}
+The main independent variable of interest, remittances is originally right-skewed with the modal value of zero rupees across the eight years. Due the the high right skew, and the interest to keep farming households who do not receive any remittances in the analytical dataset, the remittance variable is log-transformed. 
+```{r remittance-distribution, echo=FALSE, tidy=FALSE, fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Distribution of remittances, 2064–2071 (Bikram Sambat)."}
 rem_plot_log <- remit_l |>
   filter(!is.na(rem), rem >= 0) |>
   ggplot(aes(x = log1p(rem))) +
   geom_histogram(
-    bins = 30, fill = "skyblue", color = "white"
+    bins = 30,
+    fill = "grey70",
+    color = "white",
+    linewidth = 0.3
   ) +
   labs(
-    title = "Distribution of remittances (log-fransformed)",
-    subtitle = "Years 63-72 combined",
-    x = "ln(1 + remittances)",
-    y = "Number of observations"
+    x = "Remittances, ln(1 + amount)",
+    y = "Household-year observations"
   ) +
-  theme_classic()
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    plot.margin = margin(8, 12, 8, 8)
+  )
 
 rem_plot_log
 ```
 
+```{r, include = FALSE}
 ### C. Farm technology
-```{r, include=FALSE}
 # i. Summary of farm tech indicator by year (1:3)
 remit_l |>
   group_by(year) |>
@@ -578,28 +591,53 @@ farm_tech_all_years_plot
 
 ### Note: This plot excludes missing values.
 ```
-
-
-```{r}
-# iii. Distribution of farm tech indicator by year 
+The farm technology indicator, comprised of a composite score of whether or not the farming household using a tractor, a thresher, and a motor for each year, is considered as a time-variant variable as the distribution of farm technology shifts to the right as the years progress. 
+```{r farm-tech-by-year, echo=FALSE, tidy=FALSE, fig.width=7, fig.height=6, out.width="50%", fig.align="center", fig.cap="Distribution of farm technology use by year, 2064–2071 (Bikram Sambat). The indicator counts use of tractors, threshers, and motors (0–3). Observations with missing indicators are excluded."}
 farm_tech_by_year_plot <- remit_l |>
   filter(!is.na(farm_tech), year != 63) |>
   ggplot(aes(x = factor(farm_tech, levels = 0:3))) +
-  geom_bar(fill = "skyblue") +
-  facet_wrap(~ year, ncol = 3) +
+  geom_bar(
+    fill = "grey70",
+    color = "white",
+    linewidth = 0.3,
+    width = 0.75
+  ) +
+  facet_wrap(
+    ~ year,
+    ncol = 3,
+    labeller = labeller(
+      year = function(x) paste0("20", x)
+    )
+  ) +
   scale_x_discrete(drop = FALSE) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.05))
+  ) +
   labs(
-    title = "Distribution of farm technology indicator by year",
     x = "Number of machinery types used",
-    y = "Number of household observations") +
-  theme_classic()
+    y = "Household observations"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 9, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    strip.background = element_blank(),
+    strip.text = element_text(size = 11),
+    panel.spacing = grid::unit(1, "lines"),
+    plot.margin = margin(8, 12, 8, 8)
+  )
 
 farm_tech_by_year_plot
+# Note: This plot excludes missing values and data in year 63 (only one observation).
 ```
-Note: This plot excludes missing values and data in year 63 (only one observation).
+The maximum number of hired laborers on each farm is does increase by year. However, the number of farms with zero laborers also increases by year as both the median and mean decrease by year. 
 
+```{r, echo = FALSE}
 ### D. # of Hired laborers
-```{r, include=FALSE}
 remit_l |>
   group_by(year) |>
   summarise(
@@ -614,37 +652,76 @@ remit_l |>
   kable(caption = "Summary of hired laborers by year")
 ```
 
-```{r, echo=FALSE, fig.cap="Distribution of hired labor by year, 2064–2071"}
+```{r hired-labor-by-year, include=FALSE, tidy=FALSE, fig.width=7, fig.height=6, out.width="50%", fig.align="center", fig.cap="Distribution of hired labor by year, 2064–2071 (Bikram Sambat). Observations with missing hired labor values are excluded."}
 labor_plot <- remit_l |>
   filter(!is.na(hired_lab)) |>
   ggplot(aes(x = hired_lab)) +
-  facet_wrap(~ year, ncol = 3) +
   geom_histogram(
-    bins = 30, fill = "skyblue", color = "white"
+    bins = 30,
+    fill = "grey70",
+    color = "white",
+    linewidth = 0.3
+  ) +
+  facet_wrap(
+    ~ year,
+    ncol = 3,
+    labeller = labeller(
+      year = function(x) paste0("20", x)
+    )
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.05))
   ) +
   labs(
-    title = "Distribution of hired laborers (years 63-72 combined)",
     x = "Number of hired laborers",
-    y = "Number of observations"
+    y = "Household observations"
   ) +
-  theme_classic()
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 9, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    strip.background = element_blank(),
+    strip.text = element_text(size = 11),
+    panel.spacing = grid::unit(1, "lines"),
+    plot.margin = margin(8, 12, 8, 8)
+  )
 
 labor_plot
 ```
+The mean of average land owned by farming household across years is approximately 15 katha, with a strong right skew. Due to this non-normality, the log-transformed variable of average land owned is used in the multilevel regression model. 
 
-### E. Land owned
-```{r, echo=FALSE, fig.cap="Distribution of average land owned per household (katha)"}
-# ii. Distribution of average land owned over combined 9 years
+```{r average-land-distribution, echo=FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="70%", fig.align="center", fig.cap="Distribution of average land owned per household (katha), 2064–2071 (Bikram Sambat). Household averages are calculated across available years; households with missing averages are excluded."}
 land_avg_plot <- remit_l |>
   distinct(hhid, land_avg) |>
   filter(!is.na(land_avg)) |>
   ggplot(aes(x = land_avg)) +
-  geom_histogram(bins = 30, fill = "skyblue", color = "white") +
+  geom_histogram(
+    bins = 30,
+    fill = "grey70",
+    color = "white",
+    linewidth = 0.3
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.05))
+  ) +
   labs(
     x = "Average land owned (katha)",
     y = "Number of households"
   ) +
-  theme_classic()
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    plot.margin = margin(8, 12, 8, 8)
+  )
 
 land_avg_plot
 
@@ -665,20 +742,41 @@ land_avg_plot
 # 
 # land_plot_by_year
 ```
+The ethnic composition of the households is made up of five major ethnic groups in Chitwan Valley, including the 'others' ethnic group. As ethnicity is significantly related with occupation, religion, and socioeconomic status, including the time-invariant ethnicity variable will theoretically an important covariate in the model.  
+```{r ethnicity-table, echo=FALSE, tidy=FALSE}
+# Keep one row per household
+households <- remit_l[!duplicated(remit_l$hhid), ]
 
-### F. Demographics
-```{r, echo=FALSE}
-remit_l |>
-  distinct(hhid, ethnic) |>
-  count(ethnic, name = "Households") |>
-  mutate(Percent = round(Households / sum(Households) * 100, 1)) |>
-  rename(Ethnicity = ethnic) |>
-  kable(caption = "Ethnic composition of sample households (N = 1,290)")
+# Count households by ethnicity
+ethnicity <- as.character(households$ethnic)
+ethnicity[is.na(ethnicity)] <- "Missing"
+
+ethnicity_table <- as.data.frame(
+  table(ethnicity),
+  stringsAsFactors = FALSE
+)
+
+names(ethnicity_table) <- c("Ethnic group", "Households")
+
+# Calculate percentages
+ethnicity_table$`Percent (%)` <- round(
+  100 * ethnicity_table$Households / sum(ethnicity_table$Households),
+  1
+)
+
+# Display the table
+knitr::kable(
+  ethnicity_table,
+  caption = paste0(
+    "Ethnic composition of sample households (N = ",
+    nrow(households), ")"
+  ),
+  booktabs = TRUE,
+  align = c("l", "r", "r")
+)
 ```
 
-
-GFP is measured in rupees, using the crop-price conversions in Section 3.
-The analysis covers Nepali years 2064–2071.
+The dependent variable, GFP, varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts. The mean log(1 + GFP) fluctuats only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
 ```{r, include=FALSE}
 ## 6. Running Models
 ### A. Plots
@@ -704,7 +802,7 @@ analysis_data <- analysis_data |>
 
 ```
 
-```{r, include=FALSE}
+```{r, include = FALSE}
 rem_lag_data <- raw_data %>%
   select (HHID, all_of(paste0("REM", 63:70))) %>%
   pivot_longer(
@@ -728,7 +826,7 @@ analysis_data %>%
 ```
 
 
-```{r, echo=FALSE, warning=FALSE, fig.cap="Distribution of household mean log(1 + GFP), 2064–2071"}
+```{r, include = FALSE, warning=FALSE, fig.cap="Distribution of household mean log(1 + GFP), 2064–2071"}
 #### i. GFP by HH
 hh_summary <- analysis_data |>
   group_by(hhid) |>
@@ -749,7 +847,7 @@ ggplot(hh_summary, aes(x = mean_log_gfp)) +
   ) +
   theme_classic()
 ```
-Household average GFP varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts.
+
 
 
 ```{r, include=FALSE}
@@ -769,24 +867,39 @@ kable(
 )
 ```
 
-```{r, echo=FALSE, fig.cap="Mean log(1 + GFP) by year, 2064–2071"}
+```{r mean-gfp-by-year, echo=FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Mean ln(1 + gross farm product) by year, 2064–2071 (Bikram Sambat)."}
 ggplot(
   year_summary,
   aes(x = year_bs, y = mean_log_gfp)
 ) +
-  geom_line() +
-  geom_point() +
-  scale_x_continuous(breaks = 2064:2071) +
-  labs(
-    x = "Nepali year (BS)",
-    y = "Mean log(1 + GFP)"
+  geom_line(
+    color = "grey30",
+    linewidth = 0.6
   ) +
-  theme_classic()
+  geom_point(
+    color = "black",
+    size = 2
+  ) +
+  scale_x_continuous(
+    breaks = 2064:2071
+  ) +
+  labs(
+    x = "Year (Bikram Sambat)",
+    y = "Mean ln(1 + gross farm product)"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    plot.margin = margin(8, 12, 8, 8)
+  )
 ```
-Mean log(1 + GFP) fluctuated only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
 
-
-```{r, include=FALSE}
+```{r, include = FALSE}
 #### iii. GFP by HH and year
 hh_counts <- analysis_data |>
   group_by(hhid) |>
@@ -802,11 +915,15 @@ selected_households <- sample(
   size = min(20, nrow(hh_counts))
 )
 
+set.seed(123)
+
 trajectory_data <- analysis_data |>
   filter(hhid %in% selected_households)
 ```
 
-```{r, echo=FALSE, fig.cap="log(1 + GFP) trajectories for 20 randomly selected households, 2064–2071"}
+Using the log-transformed GFP variable, GFP by household varies moderately across years. 
+```{r household-gfp-trajectories, echo = FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Trajectories of ln(1 + gross farm product) for 20 randomly selected households, 2064–2071 (Bikram Sambat)."}
+
 ggplot(
   trajectory_data,
   aes(
@@ -815,19 +932,39 @@ ggplot(
     group = hhid
   )
 ) +
-  geom_line(color = "grey", na.rm = TRUE) +
-  geom_point(color = "grey", na.rm = TRUE) +
-  scale_x_continuous(breaks = 2064:2071) +
-  labs(
-    x = "Nepali year (BS)",
-    y = "log(1 + GFP)"
+  geom_line(
+    color = "grey50",
+    linewidth = 0.4,
+    alpha = 0.7,
+    na.rm = TRUE
   ) +
-  theme_classic()
+  geom_point(
+    color = "grey30",
+    size = 1.2,
+    alpha = 0.7,
+    na.rm = TRUE
+  ) +
+  scale_x_continuous(
+    breaks = 2064:2071
+  ) +
+  labs(
+    x = "Year (Bikram Sambat)",
+    y = "ln(1 + gross farm product)"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    plot.margin = margin(8, 12, 8, 8)
+  )
 ```
-Farm sales differ substantially across households and also fluctuate from year to year within the same household, with some households reporting zero sales in certain years.
 
+```{r, include = FALSE}
 #### iv. Plot subgroup proportions
-```{r, include=FALSE}
 gfp_threshold <- quantile(
   analysis_data$gfp_preview,
   probs = 0.75,
@@ -853,7 +990,7 @@ subgroup_data <- analysis_data |>
   )
 ```
 
-```{r, echo=FALSE, fig.cap="Proportion of households above the 75th percentile of GFP by ethnicity, 2064–2071"}
+```{r, include = FALSE, fig.cap="Proportion of households above the 75th percentile of GFP by ethnicity, 2064–2071"}
 ggplot(
   subgroup_data,
   aes(
@@ -874,7 +1011,6 @@ ggplot(
   ) +
   theme_classic()
 ```
-
 
 ### Multilevel model results
 ```{r, include=FALSE}
@@ -915,14 +1051,8 @@ cat("Households:", n_distinct(model_data$hhid), "\n")
 table(model_data$time_f)
 ```
 
+```{r, include = FALSE}
 ####Empty Model (Unconditional Model)
-$$
-y_{ij}= u_{0j} + e_{ij}\\
-\mu_{0j} \sim N\left( {0},
-\sigma_0^2 \right)\\
-e_{ij} \sim N(0, \sigma^2)
-$$
-```{r}
 # Random intercept only
 m0 <- lmer(
   log_gfp ~ 1 + (1 | hhid),
@@ -945,14 +1075,8 @@ cat("Residual variance:", var_resid, "\n")
 cat("ICC:", ICC, "\n")
 ```
 
+```{r, include = FALSE}
 ####Add Level-1 Fixed Effects
-$$
-y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + e_{ij}\\
-\mu_{0j} \sim N\left( {0},
-\sigma_0^2 \right)\\
-e_{ij} \sim N(0, \sigma^2)
-$$
-```{r}
 # Time, remittances, labor, farm technology and land
 m1 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
@@ -965,9 +1089,8 @@ m1 <- lmer(
 summary(m1)
 ```
 
+```{r, include = FALSE}
 ####Compare M0 and M1
-
-```{r}
 # Refit with ML because fixed effects differ
 m0_ml <- update(m0, REML = FALSE)
 m1_ml <- update(m1, REML = FALSE)
@@ -979,7 +1102,7 @@ AIC(m0_ml, m1_ml)
 BIC(m0_ml, m1_ml)
 ```
 
-```{r}
+```{r, include = FALSE}
 # Step 2: Random intercept + random slope for remittances
 m2 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
@@ -993,48 +1116,12 @@ m2 <- lmer(
 summary(m2)
 ```
 
-```{r}
+```{r, include = FALSE}
 anova(m1, m2, refit = FALSE)
 ```
 
+```{r, include = FALSE}
 # M3: Random Intercept + Remittance and Labor Random Slopes
-$$
-y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_rem\_lag} + u_{2j}{log\_labor} + e_{ij}
-$$
-
-$$
-\left( \begin{matrix} \mu_{0j}\\
-\mu_{1j}\\
-\mu_{2j}
-\end{matrix}
-\right)
-\sim N\left( \left( \begin{matrix}
-0\\
-0\\
-0\\
-\end{matrix} \right),
-\left (\begin{matrix}
-\sigma_0^2 & \sigma_{01} & \sigma_{02} \\
-\sigma_{01} & \sigma_1^2 & \sigma_{12} \\
-\sigma_{02} & \sigma_{12} & \sigma_2^2
-\end{matrix} \right) \equiv D \right)
-$$
-
-$$
-e_i \sim N\left( \left[\begin{matrix}
-0 \\
-0 \\
-0 \\
-0\\
-\end{matrix} \right],\left [\begin{matrix}
-\sigma^2 & \sigma^2\rho & \sigma^2\rho^2 & \sigma^2\rho^3 \\
-\sigma^2\rho & \sigma^2 & \sigma^2\rho & \sigma^2\rho^2 \\
-\sigma^2\rho^2 & \sigma^2\rho & \sigma^2 & \sigma^2\rho \\
-\sigma^2\rho^3 & \sigma^2\rho^2 & \sigma^2\rho & \sigma^2 \\
-\end{matrix} \right] \right)
-$$
-
-```{r}
 m3 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
@@ -1047,49 +1134,12 @@ m3 <- lmer(
 summary(m3)
 ```
 
-```{r}
+```{r, include = FALSE}
 anova(m2, m3, refit = FALSE)
 ```
+
+```{r, include = FALSE}
 # M4: Random Intercept + Three Random Slopes
-$$
-y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_rem\_lag} + u_{2j}{log\_labor} + u_{3j}{farm\_tech} + e_{ij}
-$$
-
-$$
-\left( \begin{matrix} \mu_{0j}\\
-\mu_{1j}\\
-\mu_{2j}\\
-\mu_{3j}
-\end{matrix}
-\right)
-\sim N\left( \left( \begin{matrix}
-0\\
-0\\
-0\\
-0
-\end{matrix} \right),
-\left (\begin{matrix}
-\sigma_0^2 & \sigma_{01} & \sigma_{02} & \sigma_{03} \\
-\sigma_{01} & \sigma_1^2 & \sigma_{12} & \sigma_{13} \\
-\sigma_{02} & \sigma_{12} & \sigma_2^2 & \sigma_{23} \\
-\sigma_{03} & \sigma_{13} & \sigma_{23} & \sigma_3^2 
-\end{matrix} \right) \equiv D \right)
-$$
-
-$$
-e_i \sim N\left( \left[\begin{matrix}
-0 \\
-0 \\
-0 \\
-0\\
-\end{matrix} \right],\left [\begin{matrix}
-\sigma^2 & \sigma^2\rho & \sigma^2\rho^2 & \sigma^2\rho^3 \\
-\sigma^2\rho & \sigma^2 & \sigma^2\rho & \sigma^2\rho^2 \\
-\sigma^2\rho^2 & \sigma^2\rho & \sigma^2 & \sigma^2\rho \\
-\sigma^2\rho^3 & \sigma^2\rho^2 & \sigma^2\rho & \sigma^2 \\
-\end{matrix} \right] \right)
-$$
-```{r}
 m4 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
@@ -1102,49 +1152,13 @@ m4 <- lmer(
 summary(m4)
 ```
 
-```{r}
+```{r, include = FALSE}
 # Compare M3 and M4
 anova(m3, m4, refit = FALSE)
 ```
+
+```{r, include = FALSE}
 # M5: Only keep the random slopes of labor and farm_tech
-$$
-y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land} + u_{0j} + u_{1j}{log\_labor} + u_{2j}{farm\_tech} + e_{ij}
-$$
-
-$$
-\left( \begin{matrix} \mu_{0j}\\
-\mu_{1j}\\
-\mu_{2j}
-\end{matrix}
-\right)
-\sim N\left( \left( \begin{matrix}
-0\\
-0\\
-0\\
-\end{matrix} \right),
-\left (\begin{matrix}
-\sigma_0^2 & \sigma_{01} & \sigma_{02} \\
-\sigma_{01} & \sigma_1^2 & \sigma_{12} \\
-\sigma_{02} & \sigma_{12} & \sigma_2^2
-\end{matrix} \right) \equiv D \right)
-$$
-
-$$
-e_i \sim N\left( \left[\begin{matrix}
-0 \\
-0 \\
-0 \\
-0\\
-\end{matrix} \right],\left [\begin{matrix}
-\sigma^2 & \sigma^2\rho & \sigma^2\rho^2 & \sigma^2\rho^3 \\
-\sigma^2\rho & \sigma^2 & \sigma^2\rho & \sigma^2\rho^2 \\
-\sigma^2\rho^2 & \sigma^2\rho & \sigma^2 & \sigma^2\rho \\
-\sigma^2\rho^3 & \sigma^2\rho^2 & \sigma^2\rho & \sigma^2 \\
-\end{matrix} \right] \right)
-$$
-
-### Model 5
-```{r}
 m5 <- lmer(
   log_gfp ~ time_f + log_rem_lag + log_labor + farm_tech + log_land +
     (1 + log_labor + farm_tech | hhid),
@@ -1181,14 +1195,49 @@ modelsummary(
   notes     = "Note. Standard errors in parentheses. * p < .05, ** p < .01, *** p < .001."
 )
 ```
-
 Across the five models run, Model 4 yields the best fit, with the lowest AIC and BIC values (41,555.3 and 41,709.2, respectively). The Likelihood Ratio Tests between Model 3 and Model 4 and between Model 4 and Model 5 are both significant (p < .001). Because Model 4 and Model 5 differ only in the random slope for lagged remittances, this shows that the effect of remittances varies across households. However, the fixed effect of lagged (previous-year) logged remittances is small and not significant ($\beta$ = -0.009, p = .27), so we find no evidence that remittances received in the previous year are associated with gross farm product on average. Hired labor, farm technology, and land owned are all positively and significantly associated with gross farm product (p < .001).
 
-```{r}
+The log-transformed variance of GFP between household-level remittances is 0.110. This is quite small, and suggests that GFP is invariant by household remittances. 
+
+\[y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land}\]
+\[+ u_{0j} + u_{1j}{log\_rem\_lag} + u_{2j}{log\_labor} + u_{3j}{farm\_tech} + e_{ij}\]
+
+\[\left( \begin{matrix} \mu_{0j}\\
+\mu_{1j}\\
+\mu_{2j}\\
+\mu_{3j}
+\end{matrix}
+\right)
+\sim N\left( \left( \begin{matrix}
+0\\
+0\\
+0\\
+0
+\end{matrix} \right),
+\left (\begin{matrix}
+\sigma_0^2 & \sigma_{01} & \sigma_{02} & \sigma_{03} \\
+\sigma_{01} & \sigma_1^2 & \sigma_{12} & \sigma_{13} \\
+\sigma_{02} & \sigma_{12} & \sigma_2^2 & \sigma_{23} \\
+\sigma_{03} & \sigma_{13} & \sigma_{23} & \sigma_3^2 
+\end{matrix} \right) \equiv D \right)\]
+
+\[e_i \sim N\left( \left[\begin{matrix}
+0 \\
+0 \\
+0 \\
+0\\
+\end{matrix} \right],\left [\begin{matrix}
+\sigma^2 & \sigma^2\rho & \sigma^2\rho^2 & \sigma^2\rho^3 \\
+\sigma^2\rho & \sigma^2 & \sigma^2\rho & \sigma^2\rho^2 \\
+\sigma^2\rho^2 & \sigma^2\rho & \sigma^2 & \sigma^2\rho \\
+\sigma^2\rho^3 & \sigma^2\rho^2 & \sigma^2\rho & \sigma^2 \\
+\end{matrix} \right] \right)\]
+
+```{r, echo = FALSE}
 anova(m3, m4, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 3 and 4")
 
 anova(m4, m5, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 4 and 5")
 ```
 
-
+## Conclusion
 
