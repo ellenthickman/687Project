@@ -6,6 +6,12 @@ output:
   pdf_document: default
   word_document: default
 ---
+## Introduction
+
+In Nepal’s Chitwan Valley, remittances from family members living away from home may help households cover farming expenses. For instance, families can use remittances to purchase seeds and fertilizers, hire labor, or rent farm equipment. At the same time, when family members leave home, fewer people may be available to work on the farm. Therefore, it is unclear whether households that receive more remittances have higher agricultural sales revenue.
+
+This study uses data from the Chitwan Valley Family Study in Nepal to investigate the relationship between the remittances received by households in the previous year and their gross farm product (GFP) in the current year. We measure GFP as total household revenue from agricultural sales. The analysis will consider land holdings, hired labor, and the use of farm equipment. It will also account for the correlation between observations from the same household across years.
+
 ```{r, include=FALSE}
 ## 1. Load necessary libraries
 library(tidyverse)
@@ -354,8 +360,9 @@ remit_l <- remit_l |>
 ```
 Of the `r nrow(land_change)` households, `r sum(land_change$distinct_values > 1)` (`r round(100 * mean(land_change$distinct_values > 1))`%) report a change in land owned across the 8 survey years (2064–2071), and most of them (`r sum(land_change$distinct_values == 2)` households) change only once. We therefore use each household's average land owned across years (`land_avg`) as a time-invariant household-level measure.
 
-### G. Check missing values vs 0 sales
+
 ```{r}
+### G. Check missing values vs 0 sales
 raw_data <- temp_env[[loaded_names[1]]]
 
 check_vars <- c(
