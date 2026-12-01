@@ -1196,7 +1196,7 @@ summary(m5)
 isSingular(m5)
 ```
 
-The unconditional model showed an intraclass correlation (ICC) of `r round(ICC, 2)`, meaning that about `r round(100 * ICC)`% of the variation in log(1 + GFP) was between households. Table 3 presents Models 1–5. Model 3 produced a singular fit because the variance of the random slope for lagged remittances was close to zero; this random slope was estimated without problems in Model 4.
+The unconditional model showed an intraclass correlation (ICC) of `r round(ICC, 2)`, indicating that approximately `r round(100 * ICC)`% of the variation in log(1 + GFP) was between households in that model. Table 3 presents Models 1–5. Model 3 produced singularity and convergence warnings, so comparisons involving Model 3 should be interpreted cautiously.
 
 ```{r mlm-table, echo=FALSE, message=FALSE, warning=FALSE}
 library(lmerTest)
