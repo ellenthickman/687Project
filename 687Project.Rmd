@@ -5,6 +5,8 @@ date: "2026-09-12"
 output:
   pdf_document: default
   word_document: default
+  fontsize: 12pt
+  linestretch: 2
 header-includes:
   - \usepackage{float}
 ---
