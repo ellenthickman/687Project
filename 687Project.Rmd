@@ -5,7 +5,7 @@ date: "2026-09-12"
 output:
   pdf_document: default
   word_document: default
-  fontsize: 12pt
+fontsize: 12pt
 header-includes:
   - \usepackage{float}
   - \usepackage{setspace}
@@ -540,7 +540,7 @@ rem_plot <- remit_l |>
   theme_classic()
 rem_plot
 ```
-The main independent variable of interest, remittances is originally right-skewed with the modal value of zero rupees across the eight years. Due the the high right skew, and the interest to keep farming households who do not receive any remittances in the analytical dataset, the remittance variable is log-transformed. 
+The main independent variable of interest, remittances, is originally right-skewed with the modal value of zero rupees across the eight years. Due to the high right skew, and the interest to keep farming households who do not receive any remittances in the analytical dataset, the remittance variable is log-transformed. 
 ```{r remittance-distribution, echo=FALSE, tidy=FALSE, fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Distribution of remittances, 2064–2071 (Bikram Sambat)."}
 rem_plot_log <- remit_l |>
   filter(!is.na(rem), rem >= 0) |>
@@ -603,7 +603,7 @@ farm_tech_all_years_plot
 
 ### Note: This plot excludes missing values.
 ```
-The farm technology indicator, comprised of a composite score of whether or not the farming household using a tractor, a thresher, and a motor for each year, is considered as a time-variant variable as the distribution of farm technology shifts to the right as the years progress. 
+The farm technology indicator, comprised of a composite score of whether or not the farming household uses a tractor, a thresher, and a motor for each year, is considered as a time-variant variable as the distribution of farm technology shifts to the right as the years progress. 
 ```{r farm-tech-by-year, echo=FALSE, tidy=FALSE, fig.width=7, fig.height=6, out.width="50%", fig.align="center", fig.cap="Distribution of farm technology use by year, 2064–2071 (Bikram Sambat). The indicator counts use of tractors, threshers, and motors (0–3). Observations with missing indicators are excluded."}
 # iii. Distribution of farm tech indicator by year 
 farm_tech_by_year_plot <- remit_l |>
@@ -647,7 +647,7 @@ farm_tech_by_year_plot <- remit_l |>
 farm_tech_by_year_plot
 # Note: This plot excludes missing values and data in year 63 (only one observation).
 ```
-The maximum number of hired laborers on each farm is does increase by year. However, the number of farms with zero laborers also increases by year as both the median and mean decrease by year. 
+The median and mean number of hired laborers decreased over the study period, while a small number of households hired very large numbers of laborers in every year, making the distribution highly right-skewed (Table 1).
 
 Note: This plot excludes missing values and data in year 63 (only one observation).
 
@@ -791,7 +791,7 @@ knitr::kable(
 )
 ```
 
-The dependent variable, GFP, varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts. The mean log(1 + GFP) fluctuats only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
+The dependent variable, GFP, varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts. The mean log(1 + GFP) fluctuates only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
 
 GFP is measured in rupees, using the crop-price conversions in Section 3.
 The analysis covers Nepali years 2064–2071.
@@ -942,7 +942,7 @@ trajectory_data <- analysis_data |>
   filter(hhid %in% selected_households)
 ```
 
-Using the log-transformed GFP variable, GFP by household varies moderately across years. 
+
 ```{r household-gfp-trajectories, echo = FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Trajectories of ln(1 + gross farm product) for 20 randomly selected households, 2064–2071 (Bikram Sambat)."}
 
 ggplot(
@@ -1196,6 +1196,8 @@ summary(m5)
 isSingular(m5)
 ```
 
+The unconditional model showed an intraclass correlation (ICC) of `r round(ICC, 2)`, meaning that about `r round(100 * ICC)`% of the variation in log(1 + GFP) was between households. Table 3 presents Models 1–5. Model 3 produced a singular fit because the variance of the random slope for lagged remittances was close to zero; this random slope was estimated without problems in Model 4.
+
 ```{r mlm-table, echo=FALSE, message=FALSE, warning=FALSE}
 library(lmerTest)
 library(modelsummary)
@@ -1220,7 +1222,7 @@ modelsummary(
   notes     = "Note. Standard errors in parentheses. * p < .05, ** p < .01, *** p < .001."
 )
 ```
-Across the five models run, Model 4 yields the best fit, with the lowest AIC and BIC values (41,555.3 and 41,709.2, respectively). The Likelihood Ratio Tests between Model 3 and Model 4 and between Model 4 and Model 5 are both significant (p < .001). Because Model 4 and Model 5 differ only in the random slope for lagged remittances, this shows that the effect of remittances varies across households. However, the fixed effect of lagged (previous-year) logged remittances is small and not significant ($\beta$ = -0.009, p = .27), so we find no evidence that remittances received in the previous year are associated with gross farm product on average. Hired labor, farm technology, and land owned are all positively and significantly associated with gross farm product (p < .001).
+Across the five models run, Model 4 yields the best fit, with the lowest AIC and BIC values (41,555.3 and 41,709.2, respectively). The likelihood ratio tests between Model 3 and Model 4 ($\chi^2(4)$ = 635.7, p < .001) and between Model 4 and Model 5 ($\chi^2(4)$ = 39.2, p < .001) are both significant. Because Model 4 and Model 5 differ only in the random slope for lagged remittances, this shows that the effect of remittances varies across households. However, the fixed effect of lagged (previous-year) logged remittances is small and not significant ($\beta$ = -0.009, p = .27), so we find no evidence that remittances received in the previous year are associated with gross farm product on average. Hired labor, farm technology, and land owned are all positively and significantly associated with gross farm product (p < .001).
 
 
 \[y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land}\]
