@@ -5,7 +5,12 @@ date: "2026-09-12"
 output:
   pdf_document: default
   word_document: default
+header-includes:
+  - \usepackage{float}
+  - \floatplacement{figure}{H}
+  - \floatplacement{table}{H}
 ---
+
 ## Introduction
 
 In Nepal’s Chitwan Valley, remittances from family members living away from home may help households cover farming expenses. For instance, families can use remittances to purchase seeds and fertilizers, hire labor, or rent farm equipment. At the same time, when family members leave home, fewer people may be available to work on the farm. Therefore, it is unclear whether households that receive more remittances have higher agricultural sales revenue.
@@ -22,8 +27,10 @@ options(scipen = 999)
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(
-  tidy = FALSE, 
-  tidy.opts = list(comment = FALSE, width.cutoff = 60)
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  fig.pos = "H"
 )
 ```
 
@@ -478,6 +485,7 @@ We began with an unconditional random-intercept model and then added lagged remi
 We compared model fit using AIC, BIC, and likelihood ratio tests. We also checked for singularity and convergence warnings. Comparisons of random-effects structures were interpreted cautiously because variance parameters can lie on the boundary of the parameter space.
 
 #### A. Gross farm productivity 
+
 ```{r, echo=FALSE}
 remit_l |>
   group_by(year) |>
@@ -494,6 +502,7 @@ remit_l |>
 ```
 
 #### B. Remittances
+
 ```{r, include = FALSE}
 remit_l |>
   group_by(year) |>
@@ -526,7 +535,7 @@ rem_plot <- remit_l |>
 rem_plot
 ```
 
-```{r, echo=FALSE}
+```{r, fig.cap="Distribution of log-transformed remittances, 2064–2071"}
 rem_plot_log <- remit_l |>
   filter(!is.na(rem), rem >= 0) |>
   ggplot(aes(x = log1p(rem))) +
@@ -545,6 +554,7 @@ rem_plot_log
 ```
 
 ### C. Farm technology
+
 ```{r, include=FALSE}
 # i. Summary of farm tech indicator by year (1:3)
 remit_l |>
@@ -580,7 +590,7 @@ farm_tech_all_years_plot
 ```
 
 
-```{r}
+```{r, fig.cap="Number of machinery types used by year, 2064–2071"}
 # iii. Distribution of farm tech indicator by year 
 farm_tech_by_year_plot <- remit_l |>
   filter(!is.na(farm_tech), year != 63) |>
@@ -596,6 +606,7 @@ farm_tech_by_year_plot <- remit_l |>
 
 farm_tech_by_year_plot
 ```
+
 Note: This plot excludes missing values and data in year 63 (only one observation).
 
 ### D. # of Hired laborers
@@ -679,6 +690,7 @@ remit_l |>
 
 GFP is measured in rupees, using the crop-price conversions in Section 3.
 The analysis covers Nepali years 2064–2071.
+
 ```{r, include=FALSE}
 ## 6. Running Models
 ### A. Plots
@@ -749,6 +761,7 @@ ggplot(hh_summary, aes(x = mean_log_gfp)) +
   ) +
   theme_classic()
 ```
+
 Household average GFP varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts.
 
 
@@ -769,7 +782,7 @@ kable(
 )
 ```
 
-```{r, echo=FALSE, fig.cap="Mean log(1 + GFP) by year, 2064–2071"}
+```{r, fig.cap="Mean log(1 + GFP) by year, 2064–2071"}
 ggplot(
   year_summary,
   aes(x = year_bs, y = mean_log_gfp)
@@ -783,6 +796,7 @@ ggplot(
   ) +
   theme_classic()
 ```
+
 Mean log(1 + GFP) fluctuated only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
 
 
@@ -824,10 +838,12 @@ ggplot(
   ) +
   theme_classic()
 ```
+
 Farm sales differ substantially across households and also fluctuate from year to year within the same household, with some households reporting zero sales in certain years.
 
-#### iv. Plot subgroup proportions
+
 ```{r, include=FALSE}
+#### iv. Plot subgroup proportions
 gfp_threshold <- quantile(
   analysis_data$gfp_preview,
   probs = 0.75,
@@ -916,13 +932,14 @@ table(model_data$time_f)
 ```
 
 ####Empty Model (Unconditional Model)
+
 $$
 y_{ij}= u_{0j} + e_{ij}\\
 \mu_{0j} \sim N\left( {0},
 \sigma_0^2 \right)\\
 e_{ij} \sim N(0, \sigma^2)
 $$
-```{r}
+```{r, include=FALSE}
 # Random intercept only
 m0 <- lmer(
   log_gfp ~ 1 + (1 | hhid),
@@ -952,7 +969,7 @@ y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} +
 \sigma_0^2 \right)\\
 e_{ij} \sim N(0, \sigma^2)
 $$
-```{r}
+```{r, include=FALSE}
 # Time, remittances, labor, farm technology and land
 m1 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
@@ -979,7 +996,7 @@ AIC(m0_ml, m1_ml)
 BIC(m0_ml, m1_ml)
 ```
 
-```{r}
+```{r, include=FALSE}
 # Step 2: Random intercept + random slope for remittances
 m2 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
@@ -1034,7 +1051,7 @@ e_i \sim N\left( \left[\begin{matrix}
 \end{matrix} \right] \right)
 $$
 
-```{r}
+```{r, include=FALSE}
 m3 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
@@ -1144,7 +1161,7 @@ e_i \sim N\left( \left[\begin{matrix}
 $$
 
 ### Model 5
-```{r}
+```{r, include=FALSE}
 m5 <- lmer(
   log_gfp ~ time_f + log_rem_lag + log_labor + farm_tech + log_land +
     (1 + log_labor + farm_tech | hhid),
