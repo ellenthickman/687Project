@@ -1123,7 +1123,6 @@ AIC(m0_ml, m1_ml)
 BIC(m0_ml, m1_ml)
 ```
 
-<<<<<<< HEAD
 ```{r, include = FALSE}
 # Step 2: Random intercept + random slope for remittances
 m2 <- lmer(
@@ -1144,7 +1143,6 @@ anova(m1, m2, refit = FALSE)
 
 ```{r, include = FALSE}
 # M3: Random Intercept + Remittance and Labor Random Slopes
-```{r, include=FALSE}
 m3 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
@@ -1221,7 +1219,6 @@ modelsummary(
 ```
 Across the five models run, Model 4 yields the best fit, with the lowest AIC and BIC values (41,555.3 and 41,709.2, respectively). The Likelihood Ratio Tests between Model 3 and Model 4 and between Model 4 and Model 5 are both significant (p < .001). Because Model 4 and Model 5 differ only in the random slope for lagged remittances, this shows that the effect of remittances varies across households. However, the fixed effect of lagged (previous-year) logged remittances is small and not significant ($\beta$ = -0.009, p = .27), so we find no evidence that remittances received in the previous year are associated with gross farm product on average. Hired labor, farm technology, and land owned are all positively and significantly associated with gross farm product (p < .001).
 
-The log-transformed variance of GFP between household-level remittances is 0.110. This is quite small, and suggests that GFP is invariant by household remittances. 
 
 \[y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land}\]
 \[+ u_{0j} + u_{1j}{log\_rem\_lag} + u_{2j}{log\_labor} + u_{3j}{farm\_tech} + e_{ij}\]
@@ -1263,5 +1260,13 @@ anova(m3, m4, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 3
 anova(m4, m5, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 4 and 5")
 ```
 
+## Discussion
+
+After accounting for year, hired labor, farm technology, and average land owned, we found no statistically significant average association between remittances received in the previous year and GFP in the current year. However, the model that allowed this association to vary across households fit the data better, suggesting that the association may differ across households. As noted in the Introduction, remittances may help households cover farming expenses, while fewer people may be available for farm work when family members leave home. Our analysis did not directly test either mechanism, so we cannot determine whether they explain the differences suggested by the model.
+
+Using remittances received in the previous year clarifies the order of events, but it does not establish whether remittances caused changes in agricultural sales. In addition, GFP measures the estimated annual value of sales from 15 selected agricultural products and activities, so it does not directly measure farm profits or productivity. Because the sample included only households with recorded positive farm sales in at least one year, the findings may not apply to all households in the Chitwan Valley. Future research could examine how households use remittances and how the availability of household labor for farm work changes when family members leave home. This could help explain why the association between remittances and GFP may vary across households.
+
 ## Conclusion
+
+Using data from the Chitwan Valley Family Study, we examined how remittances received in the previous year were related to household GFP in the current year. This association was not statistically significant on average among the households in our analysis. 
 
