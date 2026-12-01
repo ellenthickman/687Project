@@ -91,6 +91,9 @@ remit_l <- remit_w |>
   )
 ```
 
+## Methods: Data
+We use data from the Chitwan Valley Family Study (CVFS) module Labour Outmigration, Agricultural Productivity and Food Security, Nepal, which collected annual information from the same households. Our analysis covers the Nepali years 2064–2071 (approximately 2007–2015). We exclude 2063 because the farm sales components are missing, and we exclude 2072 because several key variables and crop price data are unavailable. The lagged-remittance models use outcome observations from 2065–2071, with remittances measured in the preceding year.
+
 ```{r, include = FALSE, tidy=FALSE}
 # 3. Clean Data
 # A. Create a gross farm product
@@ -280,7 +283,8 @@ remit_l <- remit_l |>
 remit_l <- remit_l |>
   select(-any_of(gfp_vars))
 ```
-We restrict the analysis sample in two steps. First, we drop households that reported no farming activity in every year (2,255 to 1,795 households). Second, we drop households that reported zero farm sales in every observed year (1,795 to 1,290 households). The results therefore apply to households that sold farm products in at least one year.
+The original dataset contains 2,255 households. We first drop households that reported no farming activity in every year, as well as households with no observed farming-status response, leaving 1,795 households. We then retain households with a recorded positive value for the constructed farm sales measure in at least one observed year, leaving 1,290 households. The final analytic sample includes 9,100 household-year observations from 1,290 households. Thus, the analysis is limited to the selected households with at least one year of recorded positive farm sales.
+
 
 ```{r, include = FALSE}
 # B. Rename variables
@@ -358,6 +362,11 @@ remit_l <- remit_l |>
   ) |>
   ungroup()
 ```
+## Method: Variables
+The outcome was gross farm product (GFP), measured as the estimated annual value of selected agricultural sales in Nepalese rupees. GFP combined 15 sales components covering crops, poultry, and other farming activities. Crop quantities were converted to monetary values using the available price data.
+
+The main predictor was household remittances received in the previous year. For example, GFP in Nepali year 2065 was paired with remittances from year 2064. The models also included year, hired labor, farm technology, and land owned. Farm technology was measured as the number of three machinery types used by the household: a tractor, thresher, and motor.
+
 Of the `r nrow(land_change)` households, `r sum(land_change$distinct_values > 1)` (`r round(100 * mean(land_change$distinct_values > 1))`%) report a change in land owned across the 8 survey years (2064–2071), and most of them (`r sum(land_change$distinct_values == 2)` households) change only once. We therefore use each household's average land owned across years (`land_avg`) as a time-invariant household-level measure.
 
 
