@@ -503,10 +503,8 @@ remit_l |>
   kable(caption = "Summary of Gross Farm Product by year (Rupees)")
 ```
 
-=======
 ### B. Remittances
 
->>>>>>> 99d39f5a52d4bf70cd4fb3f9651072ef222464ff
 ```{r, include = FALSE}
 #### B. Remittances
 remit_l |>
@@ -885,7 +883,6 @@ kable(
 )
 ```
 
-<<<<<<< HEAD
 ```{r mean-gfp-by-year, echo=FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Mean ln(1 + gross farm product) by year, 2064–2071 (Bikram Sambat)."}
 ggplot(
   year_summary,
