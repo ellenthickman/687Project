@@ -8,6 +8,7 @@ output:
 header-includes:
   - \usepackage{float}
 ---
+
 ## Introduction
 
 In Nepal’s Chitwan Valley, remittances from family members living away from home may help households cover farming expenses. For instance, families can use remittances to purchase seeds and fertilizers, hire labor, or rent farm equipment. At the same time, when family members leave home, fewer people may be available to work on the farm. Therefore, it is unclear whether households that receive more remittances have higher agricultural sales revenue.
@@ -24,8 +25,14 @@ options(scipen = 999)
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(
-  tidy = FALSE, 
-  tidy.opts = list(comment = FALSE, width.cutoff = 60)
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  fig.width = 5,
+  fig.height = 3.2,
+  out.width = "75%",
+  fig.align = "center",
+  fig.pos = "H"
 )
 ```
 
@@ -496,6 +503,10 @@ remit_l |>
   kable(caption = "Summary of Gross Farm Product by year (Rupees)")
 ```
 
+=======
+### B. Remittances
+
+>>>>>>> 99d39f5a52d4bf70cd4fb3f9651072ef222464ff
 ```{r, include = FALSE}
 #### B. Remittances
 remit_l |>
@@ -521,7 +532,7 @@ rem_plot <- remit_l |>
   ) +
   labs(
     title = "Distribution of remittances (orginal scale)",
-    subtitle = "years 63-72 combined",
+    subtitle = "Years 2063-2071 combined",
     x = "Remittances (Rupees)",
     y = "Number of observations"
   ) +
@@ -581,7 +592,7 @@ farm_tech_all_years_plot <- remit_l |>
   ggplot(aes(x = factor(farm_tech))) +
   geom_bar(fill = "skyblue") +
   labs(
-    title = "Distribution of farm technology indicator (years 64-72 combined)",
+    title = "Distribution of farm technology indicator (years 63-72 combined)",
     x = "Number of machinery types used",
     y = "Number of observations"
   ) +
@@ -593,6 +604,7 @@ farm_tech_all_years_plot
 ```
 The farm technology indicator, comprised of a composite score of whether or not the farming household using a tractor, a thresher, and a motor for each year, is considered as a time-variant variable as the distribution of farm technology shifts to the right as the years progress. 
 ```{r farm-tech-by-year, echo=FALSE, tidy=FALSE, fig.width=7, fig.height=6, out.width="50%", fig.align="center", fig.cap="Distribution of farm technology use by year, 2064–2071 (Bikram Sambat). The indicator counts use of tractors, threshers, and motors (0–3). Observations with missing indicators are excluded."}
+# iii. Distribution of farm tech indicator by year 
 farm_tech_by_year_plot <- remit_l |>
   filter(!is.na(farm_tech), year != 63) |>
   ggplot(aes(x = factor(farm_tech, levels = 0:3))) +
@@ -635,6 +647,8 @@ farm_tech_by_year_plot
 # Note: This plot excludes missing values and data in year 63 (only one observation).
 ```
 The maximum number of hired laborers on each farm is does increase by year. However, the number of farms with zero laborers also increases by year as both the median and mean decrease by year. 
+
+Note: This plot excludes missing values and data in year 63 (only one observation).
 
 ```{r, echo = FALSE}
 ### D. # of Hired laborers
@@ -777,6 +791,10 @@ knitr::kable(
 ```
 
 The dependent variable, GFP, varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts. The mean log(1 + GFP) fluctuats only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
+
+GFP is measured in rupees, using the crop-price conversions in Section 3.
+The analysis covers Nepali years 2064–2071.
+
 ```{r, include=FALSE}
 ## 6. Running Models
 ### A. Plots
@@ -848,7 +866,7 @@ ggplot(hh_summary, aes(x = mean_log_gfp)) +
   theme_classic()
 ```
 
-
+Household average GFP varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts.
 
 ```{r, include=FALSE}
 #### ii. GFP by year
@@ -867,6 +885,7 @@ kable(
 )
 ```
 
+<<<<<<< HEAD
 ```{r mean-gfp-by-year, echo=FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Mean ln(1 + gross farm product) by year, 2064–2071 (Bikram Sambat)."}
 ggplot(
   year_summary,
@@ -898,6 +917,8 @@ ggplot(
     plot.margin = margin(8, 12, 8, 8)
   )
 ```
+
+Mean log(1 + GFP) fluctuated only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
 
 ```{r, include = FALSE}
 #### iii. GFP by HH and year
@@ -963,7 +984,10 @@ ggplot(
   )
 ```
 
-```{r, include = FALSE}
+Farm sales differ substantially across households and also fluctuate from year to year within the same household, with some households reporting zero sales in certain years.
+
+
+```{r, include=FALSE}
 #### iv. Plot subgroup proportions
 gfp_threshold <- quantile(
   analysis_data$gfp_preview,
@@ -1102,6 +1126,7 @@ AIC(m0_ml, m1_ml)
 BIC(m0_ml, m1_ml)
 ```
 
+<<<<<<< HEAD
 ```{r, include = FALSE}
 # Step 2: Random intercept + random slope for remittances
 m2 <- lmer(
@@ -1122,6 +1147,7 @@ anova(m1, m2, refit = FALSE)
 
 ```{r, include = FALSE}
 # M3: Random Intercept + Remittance and Labor Random Slopes
+```{r, include=FALSE}
 m3 <- lmer(
   log_gfp ~ time_f + log_rem_lag +
     log_labor + farm_tech + log_land +
@@ -1159,6 +1185,7 @@ anova(m3, m4, refit = FALSE)
 
 ```{r, include = FALSE}
 # M5: Only keep the random slopes of labor and farm_tech
+### Model 5
 m5 <- lmer(
   log_gfp ~ time_f + log_rem_lag + log_labor + farm_tech + log_land +
     (1 + log_labor + farm_tech | hhid),
