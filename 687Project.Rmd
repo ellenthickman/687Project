@@ -6,23 +6,23 @@ output:
   pdf_document: default
   word_document: default
 ---
-## 1. R Markdown
 ```{r, include=FALSE}
-# Load necessary libraries
+## 1. Load necessary libraries
 library(tidyverse)
 library(knitr)
+library(tinytex)
 options(scipen = 999)
 ```
 
-```{r setup, include=FALSE}
+```{r setup, include = FALSE}
 knitr::opts_chunk$set(
-  tidy = TRUE, 
+  tidy = FALSE, 
   tidy.opts = list(comment = FALSE, width.cutoff = 60)
 )
 ```
 
-## 2. Import CVFS data: Labour Outmigration, Agricultural Productivity and Food Security, Nepal, 2064-2072
-```{r, include = FALSE}
+```{r, include = FALSE, tidy = FALSE}
+# 2. Import CVFS data: Labour Outmigration, Agricultural Productivity and Food Security, Nepal, 2064-2072
 # A. Load data
 github_remittance_url <- paste0(
   "https://github.com/ellenthickman/687Project/raw/",
@@ -84,46 +84,47 @@ remit_l <- remit_w |>
     names_transform = list(year = as.integer)
   )
 ```
-## 3. Clean Data
-```{r}
+
+```{r, include = FALSE, tidy=FALSE}
+# 3. Clean Data
 # A. Create a gross farm product
-## i. Convert KG amounts to rupees per kg using Ministry of Agriculture data: https://caidmp.gov.np/downloadsfiles/special-issue-book-2072_price-%281%29-1692180081.pdf 
-### Download data
-library(readxl)
-
-conversion_url <- "https://github.com/ellenthickman/687Project/raw/refs/heads/main/conversion.xlsx"
-
-tmp <- tempfile(fileext = ".xlsx")
-download.file(conversion_url, tmp, mode = "wb")
-
-conversion_data <- read_excel(tmp)
-
-unlink(tmp)
-
-### Lowercase all column names
-conversion_data <- conversion_data %>% rename_with(tolower)
-
-### Convert long data to wide format
-conversion_w <- conversion_data %>%
-  pivot_wider(
-    names_from = commodities,  # Column containing the future header names
-    values_from = rupees_per_kg,  # Column containing the actual data values
-    names_prefix = "price_"      # This creates columns like price_B11C_ so names don't clash
-  )
-
-### Join by year and multiply each crop column by its matching price column
-remit_l <- remit_l %>%
-  left_join(conversion_w, by = "year") %>%
-  mutate(
-    # Multiply the KG amounts by the matching rupee per kg prices
-    B11C_rupees = B11C_ * price_B11C_,
-    B12C_rupees = B12C_ * price_B12C_,
-    B13C_rupees = B13C_ * price_B13C_,
-    B14C_rupees = B14C_ * price_B14C_,
-    B15C_rupees = B15C_ * price_B15C_
-  ) %>%
-  # Optional: drop the temporary price columns to keep your dataset clean
-  select(-starts_with("price_"))
+# i. Convert KG amounts to rupees per kg using Ministry of Agriculture data: https://caidmp.gov.np/downloadsfiles/special-issue-book-2072_price-%281%29-1692180081.pdf 
+  # Download data
+  library(readxl)
+  
+  conversion_url <- "https://github.com/ellenthickman/687Project/raw/refs/heads/main/conversion.xlsx"
+  
+  tmp <- tempfile(fileext = ".xlsx")
+  download.file(conversion_url, tmp, mode = "wb")
+  
+  conversion_data <- read_excel(tmp)
+  
+  unlink(tmp)
+  
+  # Lowercase all column names
+  conversion_data <- conversion_data %>% rename_with(tolower)
+  
+  # Convert long data to wide format
+  conversion_w <- conversion_data %>%
+    pivot_wider(
+      names_from = commodities,  # Column containing the future header names
+      values_from = rupees_per_kg,  # Column containing the actual data values
+      names_prefix = "price_"      # This creates columns like price_B11C_ so names don't clash
+    )
+  
+  # Join by year and multiply each crop column by its matching price column
+  remit_l <- remit_l %>%
+    left_join(conversion_w, by = "year") %>%
+    mutate(
+      # Multiply the KG amounts by the matching rupee per kg prices
+      B11C_rupees = B11C_ * price_B11C_,
+      B12C_rupees = B12C_ * price_B12C_,
+      B13C_rupees = B13C_ * price_B13C_,
+      B14C_rupees = B14C_ * price_B14C_,
+      B15C_rupees = B15C_ * price_B15C_
+    ) %>%
+    # Optional: drop the temporary price columns to keep your dataset clean
+    select(-starts_with("price_"))
 
 ## ii. Set variable list
 gfp_vars <- c("B11C_rupees", # Rice (KG originally)
@@ -143,67 +144,65 @@ gfp_vars <- c("B11C_rupees", # Rice (KG originally)
               "D31B_") # Other farming production
 
 ## iii. Distinguish no activity from unknown sales
-
-# Activity indicators corresponding to the 15 sales components
-activity_vars <- c(
-  "B11_", "B12_", "B13_", "B14_", "B15_",
-  "B16_",
-  "B17_1_", "B17_2_", "B17_3_", "B17_4_",
-  "B17_5_", "B17_6_", "B17_7_",
-  "D30_", "D31_"
-)
-
-# Check that all required variables exist
-stopifnot(
-  length(gfp_vars) == length(activity_vars),
-  all(gfp_vars %in% names(remit_l)),
-  all(activity_vars %in% names(remit_l))
-)
-
-# Convert sales components to numeric
-remit_l <- remit_l |>
-  mutate(
-    across(
-      all_of(gfp_vars),
-      ~ as.numeric(as.character(.x))
-    )
+  # Activity indicators corresponding to the 15 sales components
+  activity_vars <- c(
+    "B11_", "B12_", "B13_", "B14_", "B15_",
+    "B16_",
+    "B17_1_", "B17_2_", "B17_3_", "B17_4_",
+    "B17_5_", "B17_6_", "B17_7_",
+    "D30_", "D31_"
   )
-
-# Treat confirmed non-activity as a structural zero
-for (i in seq_along(gfp_vars)) {
-
-  sales_var <- gfp_vars[i]
-  activity_var <- activity_vars[i]
-
-  activity <- as.character(remit_l[[activity_var]])
-  sales <- remit_l[[sales_var]]
-
-  no_activity <- !is.na(activity) &
-    (activity == "0" | startsWith(activity, "(0)"))
-
-  # Stop if an activity is marked No but sales are positive
-  inconsistent <- no_activity & !is.na(sales) & sales > 0
-
-  if (any(inconsistent)) {
-    stop(
-      paste(
-        "Check inconsistent records for",
-        activity_var, "and", sales_var
+  
+  # Check that all required variables exist
+  stopifnot(
+    length(gfp_vars) == length(activity_vars),
+    all(gfp_vars %in% names(remit_l)),
+    all(activity_vars %in% names(remit_l))
+  )
+  
+  # Convert sales components to numeric
+  remit_l <- remit_l |>
+    mutate(
+      across(
+        all_of(gfp_vars),
+        ~ as.numeric(as.character(.x))
       )
     )
+  
+  # Treat confirmed non-activity as a structural zero
+  for (i in seq_along(gfp_vars)) {
+  
+    sales_var <- gfp_vars[i]
+    activity_var <- activity_vars[i]
+  
+    activity <- as.character(remit_l[[activity_var]])
+    sales <- remit_l[[sales_var]]
+  
+    no_activity <- !is.na(activity) &
+      (activity == "0" | startsWith(activity, "(0)"))
+  
+    # Stop if an activity is marked No but sales are positive
+    inconsistent <- no_activity & !is.na(sales) & sales > 0
+  
+    if (any(inconsistent)) {
+      stop(
+        paste(
+          "Check inconsistent records for",
+          activity_var, "and", sales_var
+        )
+      )
+    }
+  
+    # Confirmed no activity + missing sales = 0
+    sales[no_activity & is.na(sales)] <- 0
+  
+    # Unknown activity status = unknown sales component
+    sales[is.na(activity)] <- NA_real_
+  
+    remit_l[[sales_var]] <- sales
   }
 
-  # Confirmed no activity + missing sales = 0
-  sales[no_activity & is.na(sales)] <- 0
-
-  # Unknown activity status = unknown sales component
-  sales[is.na(activity)] <- NA_real_
-
-  remit_l[[sales_var]] <- sales
-}
-
 ## iv. Calculate GFP
-
 remit_l <- remit_l |>
   mutate(
     n_missing_gfp = rowSums(
@@ -217,19 +216,19 @@ remit_l <- remit_l |>
     )
   )
 
-# Check the revised GFP
-remit_l |>
-  group_by(year) |>
-  summarise(
-    total = n(),
-    gfp_available = sum(!is.na(gfp)),
-    gfp_missing = sum(is.na(gfp)),
-    gfp_zero = sum(gfp == 0, na.rm = TRUE),
-    .groups = "drop"
-  ) |>
-  knitr::kable(
-    caption = "GFP availability by year: before filtering"
-  )
+  # Check the revised GFP
+  remit_l |>
+    group_by(year) |>
+    summarise(
+      total = n(),
+      gfp_available = sum(!is.na(gfp)),
+      gfp_missing = sum(is.na(gfp)),
+      gfp_zero = sum(gfp == 0, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    knitr::kable(
+      caption = "GFP availability by year: before filtering"
+    )
 
 ## v. Delete households who aren't farming for all years
 remit_l <- remit_l %>%
@@ -237,46 +236,47 @@ remit_l <- remit_l %>%
   filter(!all(A1_ == "(00) No", na.rm = TRUE)) %>%
   ungroup()
 
-# Check the revised GFP
-remit_l |>
-  group_by(year) |>
-  summarise(
-    total = n(),
-    gfp_available = sum(!is.na(gfp)),
-    gfp_missing = sum(is.na(gfp)),
-    gfp_zero = sum(gfp == 0, na.rm = TRUE),
-    .groups = "drop"
-  ) |>
-  knitr::kable(
-    caption = "GFP availability by year: after removing non-farming households"
-  )
+  # Check the revised GFP
+  remit_l |>
+    group_by(year) |>
+    summarise(
+      total = n(),
+      gfp_available = sum(!is.na(gfp)),
+      gfp_missing = sum(is.na(gfp)),
+      gfp_zero = sum(gfp == 0, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    knitr::kable(
+      caption = "GFP availability by year: after removing non-farming households"
+    )
 
 ## vi. Delete farms who haven't made money across all years
-remit_l <- remit_l %>%
-  group_by(HHID) %>%
-  filter(!all(gfp == 0, na.rm = TRUE)) %>%
+remit_l <- remit_l |>
+  group_by(HHID) |>
+  filter(any(gfp > 0, na.rm = TRUE)) |>
   ungroup()
 
-# Check the revised GFP
-remit_l |>
-  group_by(year) |>
-  summarise(
-    total = n(),
-    gfp_available = sum(!is.na(gfp)),
-    gfp_missing = sum(is.na(gfp)),
-    gfp_zero = sum(gfp == 0, na.rm = TRUE),
-    .groups = "drop"
-  ) |>
-  knitr::kable(
-    caption = "GFP availability by year: after removing households with no sales"
-  )
+  # Check the revised GFP
+  remit_l |>
+    group_by(year) |>
+    summarise(
+      total = n(),
+      gfp_available = sum(!is.na(gfp)),
+      gfp_missing = sum(is.na(gfp)),
+      gfp_zero = sum(gfp == 0, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    knitr::kable(
+      caption = "GFP availability by year: after removing households with no sales"
+    )
 
+## vii. Remove variables in gfp_vars
 remit_l <- remit_l |>
   select(-any_of(gfp_vars))
 ```
 We restrict the analysis sample in two steps. First, we drop households that reported no farming activity in every year (2,255 to 1,795 households). Second, we drop households that reported zero farm sales in every observed year (1,795 to 1,290 households). The results therefore apply to households that sold farm products in at least one year.
 
-```{r}
+```{r, include = FALSE}
 # B. Rename variables
 remit_l <- remit_l |>
   rename(
@@ -291,7 +291,7 @@ remit_l <- remit_l |>
   )
 ```
 
-```{r}
+```{r, include = FALSE}
 # C. Create farm technology indicator
 remit_l <- remit_l |>
   mutate(
@@ -307,7 +307,7 @@ remit_l <- remit_l |>
     farm_tech = tractor_used + thresher_used + motor_used)
 ```
 
-```{r}
+```{r, include = FALSE}
 # D. Transform land owned from a time variant to a time invariant variable
 # i. Summary of land owned by year
 remit_l |>
@@ -353,208 +353,6 @@ remit_l <- remit_l |>
   ungroup()
 ```
 Of the `r nrow(land_change)` households, `r sum(land_change$distinct_values > 1)` (`r round(100 * mean(land_change$distinct_values > 1))`%) report a change in land owned across the 8 survey years (2064–2071), and most of them (`r sum(land_change$distinct_values == 2)` households) change only once. We therefore use each household's average land owned across years (`land_avg`) as a time-invariant household-level measure.
-
-
-## 5. Descriptive statistics
-Descriptive statistics of the key variables modeling for each household:
-$$
-gross\ farm\ productivity\ \sim remittances\ + farm\ tech\ +\ \#\ of\ hired\ laborers\ +\ land
-$$
-### A. Gross farm productivity 
-```{r}
-remit_l |>
-  group_by(year) |>
-  summarise(
-    Min = min(gfp, na.rm = TRUE),
-    Q1 = quantile(gfp, 0.25, na.rm = TRUE),
-    Median = median(gfp, na.rm = TRUE),
-    Mean = mean(gfp, na.rm = TRUE),
-    Q3 = quantile(gfp, 0.75, na.rm = TRUE),
-    Max = max(gfp, na.rm = TRUE)
-  ) |>
-  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
-  kable(caption = "Summary of Gross Farm Product by year (Rupees)")
-```
-
-### B. Remittances
-```{r}
-remit_l |>
-  group_by(year) |>
-  summarise(
-    Min = min(rem, na.rm = TRUE),
-    Q1 = quantile(rem, 0.25, na.rm = TRUE),
-    Median = median(rem, na.rm = TRUE),
-    Mean = mean(rem, na.rm = TRUE),
-    Q3 = quantile(rem, 0.75, na.rm = TRUE),
-    Max = max(rem, na.rm = TRUE)
-  ) |>
-  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
-  kable(caption = "Summary of remittances by year (Rupees)")
-```
-
-```{r}
-rem_plot <- remit_l |>
-  filter(!is.na(rem)) |>
-  ggplot(aes(x = rem)) +
-  geom_histogram(
-    bins = 30, fill = "skyblue", color = "white"
-  ) +
-  labs(
-    title = "Distribution of remittances (orginal scale)",
-    subtitle = "years 63-72 combined",
-    x = "Remittances (Rupees)",
-    y = "Number of observations"
-  ) +
-  theme_classic()
-rem_plot
-```
-
-```{r}
-rem_plot_log <- remit_l |>
-  filter(!is.na(rem), rem >= 0) |>
-  ggplot(aes(x = log1p(rem))) +
-  geom_histogram(
-    bins = 30, fill = "skyblue", color = "white"
-  ) +
-  labs(
-    title = "Distribution of remittances (log-fransformed)",
-    subtitle = "Years 63-72 combined",
-    x = "ln(1 + remittances)",
-    y = "Number of observations"
-  ) +
-  theme_classic()
-
-rem_plot_log
-```
-
-
-### C. Farm technology 
-```{r}
-# i. Summary of farm tech indicator by year (1:3)
-remit_l |>
-  group_by(year) |>
-  summarise(
-    N = sum(!is.na(farm_tech)),
-    Missing = sum(is.na(farm_tech)),
-    Min = min(farm_tech, na.rm = TRUE),
-    Q1 = quantile(farm_tech, 0.25, na.rm = TRUE),
-    Median = median(farm_tech, na.rm = TRUE),
-    Mean = mean(farm_tech, na.rm = TRUE),
-    Q3 = quantile(farm_tech, 0.75, na.rm = TRUE), 
-    Max = max(farm_tech, na.rm = TRUE)
-    ) |>
-  mutate(across(where(is.numeric), \(x) round(x, 2))) |>
-  kable(caption = "Summary of farm technology indiactor (0-3) by year")
-
-# ii. Distribution of farm tech indicator across years
-farm_tech_all_years_plot <- remit_l |>
-  filter(!is.na(farm_tech)) |>
-  ggplot(aes(x = factor(farm_tech))) +
-  geom_bar(fill = "skyblue") +
-  labs(
-    title = "Distribution of farm technology indicator (years 63-72 combined)",
-    x = "Number of machinery types used",
-    y = "Number of observations"
-  ) +
-  theme_classic()
-
-farm_tech_all_years_plot
-```
-Note: This plot excludes missing values.
-
-```{r}
-# iii. Distribution of farm tech indicator by year 
-farm_tech_by_year_plot <- remit_l |>
-  filter(!is.na(farm_tech), year != 63) |>
-  ggplot(aes(x = factor(farm_tech, levels = 0:3))) +
-  geom_bar(fill = "skyblue") +
-  facet_wrap(~ year, ncol = 3) +
-  scale_x_discrete(drop = FALSE) +
-  labs(
-    title = "Distribution of farm technology indicator by year",
-    x = "Number of machinery types used",
-    y = "Number of household observations") +
-  theme_classic()
-
-farm_tech_by_year_plot
-```
-Note: This plot excludes missing values and data in year 63 (only one observation).
-
-### D. # of Hired laborers
-```{r}
-remit_l |>
-  group_by(year) |>
-  summarise(
-    Min = min(hired_lab, na.rm = TRUE),
-    Q1 = quantile(hired_lab, 0.25, na.rm = TRUE),
-    Median = median(hired_lab, na.rm = TRUE),
-    Mean = mean(hired_lab, na.rm = TRUE),
-    Q3 = quantile(hired_lab, 0.75, na.rm = TRUE),
-    Max = max(hired_lab, na.rm = TRUE)
-  ) |>
-  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
-  kable(caption = "Summary of hired laborers by year")
-```
-
-```{r}
-labor_plot <- remit_l |>
-  filter(!is.na(hired_lab)) |>
-  ggplot(aes(x = hired_lab)) +
-  geom_histogram(
-    bins = 30, fill = "skyblue", color = "white"
-  ) +
-  labs(
-    title = "Distribution of hired laborers (years 63-72 combined)",
-    x = "Number of hired laborers",
-    y = "Number of observations"
-  ) +
-  theme_classic()
-
-labor_plot
-```
-
-### E. Land owned
-```{r}
-# ii. Distribution of average land owned over combined 9 years
-land_avg <- remit_l |>
-  group_by(hhid) |>
-  filter(!is.na(land_avg)) |>
-  ggplot(aes(x = land_avg)) +
-  geom_histogram(
-    bins = 30, fill = "skyblue", color = "white"
-    ) +
-  labs(title = "Distribution of averge land owned (Years 64-72 combined)",
-       x = "Land owned (Katha)",
-       y = "Frequency") +
-  theme_classic(); land_avg
-
-### iii. Distribution of land owned by year
-# land_plot_by_year <- remit_l |>
-#   filter(!is.na(land_owned), year != 63) |>
-#   ggplot(aes(x = land_owned)) +
-#   geom_bar(fill = "skyblue") +
-#   facet_wrap(~ year, ncol = 3) +
-#   scale_x_continuous(
-#     limits = c(0,100)
-#   ) +
-#   labs(
-#     title = "Distribution of land owned by year",
-#     x = "Land owned (Katha)",
-#     y = "Number of household observations") +
-#   theme_classic()
-# 
-# land_plot_by_year
-```
-
-### F. Demographics
-```{r}
-remit_l %>%
-  count(ethnic) %>%
-  mutate(
-    '%' = n / sum(n) * 100
-  ) %>%
-  kable(caption = "Household ethnicity", digits = 2)
-```
 
 ### G. Check missing values vs 0 sales
 ```{r}
@@ -648,14 +446,211 @@ eligibility_check %>%
   summarise(n = sum(n), .groups = "drop")
 ```
 
+## 5. Descriptive statistics
+Descriptive statistics of the key variables modeling for each household:
+### A. Gross farm productivity 
+```{r}
+remit_l |>
+  group_by(year) |>
+  summarise(
+    Min = min(gfp, na.rm = TRUE),
+    Q1 = quantile(gfp, 0.25, na.rm = TRUE),
+    Median = median(gfp, na.rm = TRUE),
+    Mean = mean(gfp, na.rm = TRUE),
+    Q3 = quantile(gfp, 0.75, na.rm = TRUE),
+    Max = max(gfp, na.rm = TRUE)
+  ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
+  kable(caption = "Summary of Gross Farm Product by year (Rupees)")
+```
+
+### B. Remittances
+```{r, include = FALSE}
+remit_l |>
+  group_by(year) |>
+  summarise(
+    Min = min(rem, na.rm = TRUE),
+    Q1 = quantile(rem, 0.25, na.rm = TRUE),
+    Median = median(rem, na.rm = TRUE),
+    Mean = mean(rem, na.rm = TRUE),
+    Q3 = quantile(rem, 0.75, na.rm = TRUE),
+    Max = max(rem, na.rm = TRUE)
+  ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
+  kable(caption = "Summary of remittances by year (Rupees)")
+```
+
+```{r, include = FALSE}
+rem_plot <- remit_l |>
+  filter(!is.na(rem)) |>
+  ggplot(aes(x = rem)) +
+  geom_histogram(
+    bins = 30, fill = "skyblue", color = "white"
+  ) +
+  labs(
+    title = "Distribution of remittances (orginal scale)",
+    subtitle = "years 63-72 combined",
+    x = "Remittances (Rupees)",
+    y = "Number of observations"
+  ) +
+  theme_classic()
+rem_plot
+```
+
+```{r}
+rem_plot_log <- remit_l |>
+  filter(!is.na(rem), rem >= 0) |>
+  ggplot(aes(x = log1p(rem))) +
+  geom_histogram(
+    bins = 30, fill = "skyblue", color = "white"
+  ) +
+  labs(
+    title = "Distribution of remittances (log-fransformed)",
+    subtitle = "Years 63-72 combined",
+    x = "ln(1 + remittances)",
+    y = "Number of observations"
+  ) +
+  theme_classic()
+
+rem_plot_log
+```
+
+
+```{r, include=FALSE}
+### C. Farm technology 
+# i. Summary of farm tech indicator by year (1:3)
+remit_l |>
+  group_by(year) |>
+  summarise(
+    N = sum(!is.na(farm_tech)),
+    Missing = sum(is.na(farm_tech)),
+    Min = min(farm_tech, na.rm = TRUE),
+    Q1 = quantile(farm_tech, 0.25, na.rm = TRUE),
+    Median = median(farm_tech, na.rm = TRUE),
+    Mean = mean(farm_tech, na.rm = TRUE),
+    Q3 = quantile(farm_tech, 0.75, na.rm = TRUE), 
+    Max = max(farm_tech, na.rm = TRUE)
+    ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 2))) |>
+  kable(caption = "Summary of farm technology indiactor (0-3) by year")
+
+# ii. Distribution of farm tech indicator across years
+farm_tech_all_years_plot <- remit_l |>
+  filter(!is.na(farm_tech)) |>
+  ggplot(aes(x = factor(farm_tech))) +
+  geom_bar(fill = "skyblue") +
+  labs(
+    title = "Distribution of farm technology indicator (years 64-72 combined)",
+    x = "Number of machinery types used",
+    y = "Number of observations"
+  ) +
+  theme_classic()
+
+farm_tech_all_years_plot
+```
+Note: This plot excludes missing values.
+
+```{r}
+# iii. Distribution of farm tech indicator by year 
+farm_tech_by_year_plot <- remit_l |>
+  filter(!is.na(farm_tech), year != 63) |>
+  ggplot(aes(x = factor(farm_tech, levels = 0:3))) +
+  geom_bar(fill = "skyblue") +
+  facet_wrap(~ year, ncol = 3) +
+  scale_x_discrete(drop = FALSE) +
+  labs(
+    title = "Distribution of farm technology indicator by year",
+    x = "Number of machinery types used",
+    y = "Number of household observations") +
+  theme_classic()
+
+farm_tech_by_year_plot
+```
+Note: This plot excludes missing values and data in year 63 (only one observation).
+
+```{r}
+### D. # of Hired laborers
+remit_l |>
+  group_by(year) |>
+  summarise(
+    Min = min(hired_lab, na.rm = TRUE),
+    Q1 = quantile(hired_lab, 0.25, na.rm = TRUE),
+    Median = median(hired_lab, na.rm = TRUE),
+    Mean = mean(hired_lab, na.rm = TRUE),
+    Q3 = quantile(hired_lab, 0.75, na.rm = TRUE),
+    Max = max(hired_lab, na.rm = TRUE)
+  ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
+  kable(caption = "Summary of hired laborers by year")
+```
+
+```{r}
+labor_plot <- remit_l |>
+  filter(!is.na(hired_lab)) |>
+  ggplot(aes(x = hired_lab)) +
+  facet_wrap(~ year, ncol = 3) +
+  geom_histogram(
+    bins = 30, fill = "skyblue", color = "white"
+  ) +
+  labs(
+    title = "Distribution of hired laborers (years 63-72 combined)",
+    x = "Number of hired laborers",
+    y = "Number of observations"
+  ) +
+  theme_classic()
+
+labor_plot
+```
+
+### E. Land owned
+```{r}
+# ii. Distribution of average land owned over combined 9 years
+land_avg <- remit_l |>
+  group_by(hhid) |>
+  filter(!is.na(land_avg)) |>
+  ggplot(aes(x = land_avg)) +
+  geom_histogram(
+    bins = 30, fill = "skyblue", color = "white"
+    ) +
+  labs(title = "Distribution of averge land owned (Years 64-72 combined)",
+       x = "Land owned (Katha)",
+       y = "Frequency") +
+  theme_classic(); land_avg
+
+### iii. Distribution of land owned by year
+# land_plot_by_year <- remit_l |>
+#   filter(!is.na(land_owned), year != 63) |>
+#   ggplot(aes(x = land_owned)) +
+#   geom_bar(fill = "skyblue") +
+#   facet_wrap(~ year, ncol = 3) +
+#   scale_x_continuous(
+#     limits = c(0,100)
+#   ) +
+#   labs(
+#     title = "Distribution of land owned by year",
+#     x = "Land owned (Katha)",
+#     y = "Number of household observations") +
+#   theme_classic()
+# 
+# land_plot_by_year
+```
+
+### F. Demographics
+```{r}
+remit_l %>%
+  count(ethnic) %>%
+  mutate(
+    '%' = n / sum(n) * 100
+  ) %>%
+  kable(caption = "Household ethnicity", digits = 2)
+```
+
 ## 6. Running Models
 ### A. Plots
 GFP is measured in rupees, using the crop-price conversions in Section 3.
 The analysis covers Nepali years 2064–2071.
 ```{r}
-library(dplyr)
 library(ggplot2)
-library(knitr)
 
 analysis_data <- remit_l |>
   filter(year >= 64, year <= 71) |>
@@ -850,7 +845,7 @@ ggplot(
 
 ### B. Run model
 #### i. Mutli-level for continuous outcome
-```{r}
+```{r, include=FALSE}
 library(lme4)
 library(lmerTest)
 library(dplyr)
