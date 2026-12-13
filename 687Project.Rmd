@@ -714,7 +714,7 @@ analysis_data <- remit_l |>
          ethnic = factor(ethnic),
          log_gfp = log1p(gfp),
          log_labor = log1p(hired_lab),
-         log_land = log1p(land_avg))
+         log_land = log1p(land_avg)) # For transformation comparison
 
 # check transformed variables
 summary(analysis_data$log_gfp)
@@ -879,8 +879,10 @@ model_data <- analysis_data |>
     year <= 71,
     is.finite(log_gfp),
     rem_lag_binary %in% c(0,1),
+    is.finite(hired_lab),
     is.finite(log_labor),
     is.finite(farm_tech),
+    is.finite(land_avg),
     is.finite(log_land),
     !is.na(time),
     !is.na(hhid)
@@ -927,9 +929,10 @@ cat("ICC:", ICC, "\n")
 ```{r}
 # Time, remittances, labor, farm technology and land
 # Model 1: fixed effects with household random intercept
+
 m1 <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    log_labor + farm_tech + log_land +
+    log_labor + farm_tech + land_avg +
     (1 | hhid),
   data = model_data,
   REML = TRUE
@@ -938,6 +941,163 @@ m1 <- lmer(
 summary(m1)
 isSingular(m1)
 ```
+
+```{r}
+# Justification for log transformation
+
+# Model A: Neither predictor transformed
+trans_A <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    hired_lab + farm_tech + land_avg +
+    (1 | hhid),
+  data = model_data,
+  REML = FALSE
+)
+
+# Model B: Log-transformed labor only
+trans_B <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    log_labor + farm_tech + land_avg +
+    (1 | hhid),
+  data = model_data,
+  REML = FALSE
+)
+
+# Model C: Log-transformed land only
+trans_C <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    hired_lab + farm_tech + log_land +
+    (1 | hhid),
+  data = model_data,
+  REML = FALSE
+)
+
+# Model D: Both predictors log-transformed
+trans_D <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    log_labor + farm_tech + log_land +
+    (1 | hhid),
+  data = model_data,
+  REML = FALSE
+)
+
+# Check sample sizes
+sapply(list(trans_A, trans_B, trans_C, trans_D), nobs)
+
+# Compare model fit
+trans_table <- data.frame(
+  Model = c("A", "B", "C", "D"),
+  Labor = c("Original", "Log", "Original", "Log"),
+  Land = c("Original", "Original", "Log", "Log"),
+  AIC = AIC(trans_A, trans_B, trans_C, trans_D)$AIC,
+  BIC = BIC(trans_A, trans_B, trans_C, trans_D)$BIC
+)
+
+knitr::kable(
+  trans_table,
+  digits = 2,
+  caption = "Model Comparison for Log Transformation"
+)
+```
+```{r}
+# Justification for log transformation: Full model
+
+# Model A: Neither predictor transformed
+full_A <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    hired_lab + farm_tech + land_avg +
+    (1 + rem_lag_binary + hired_lab + farm_tech | hhid),
+  data = model_data,
+  REML = FALSE,
+  control = lmerControl(optimizer = "bobyqa")
+)
+
+# Model B: Log-transformed labor only
+full_B <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    log_labor + farm_tech + land_avg +
+    (1 + rem_lag_binary + log_labor + farm_tech | hhid),
+  data = model_data,
+  REML = FALSE,
+  control = lmerControl(optimizer = "bobyqa")
+)
+
+# Model C: Log-transformed land only
+full_C <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    hired_lab + farm_tech + log_land +
+    (1 + rem_lag_binary + hired_lab + farm_tech | hhid),
+  data = model_data,
+  REML = FALSE,
+  control = lmerControl(optimizer = "bobyqa")
+)
+
+# Model D: Both predictors log-transformed
+full_D <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    log_labor + farm_tech + log_land +
+    (1 + rem_lag_binary + log_labor + farm_tech | hhid),
+  data = model_data,
+  REML = FALSE,
+  control = lmerControl(optimizer = "bobyqa")
+)
+
+# Check sample sizes and singularity
+full_models <- list(full_A, full_B, full_C, full_D)
+
+sapply(full_models, nobs)
+sapply(full_models, isSingular)
+
+# Check that all models use the same observations
+sapply(full_models, function(m) {
+  identical(rownames(model.frame(m)),
+            rownames(model.frame(full_A)))
+})
+
+# Compare model fit
+full_table <- data.frame(
+  Model = c("A", "B", "C", "D"),
+  Labor = c("Original", "Log", "Original", "Log"),
+  Land = c("Original", "Original", "Log", "Log"),
+  AIC = AIC(full_A, full_B, full_C, full_D)$AIC,
+  BIC = BIC(full_A, full_B, full_C, full_D)$BIC
+)
+
+knitr::kable(
+  full_table,
+  digits = 2,
+  caption = "Model Comparison for Log Transformation: Full Model"
+)
+```
+
+```{r}
+par(mfrow = c(2, 2))
+
+vars <- c("hired_lab", "log_labor",
+          "land_avg", "log_land")
+
+titles <- c("Original hired labor",
+            "Log-transformed hired labor",
+            "Original land ownership",
+            "Log-transformed land ownership")
+
+for (i in seq_along(vars)) {
+  x <- model_data[[vars[i]]]
+  y <- model_data$log_gfp
+
+  plot(x, y,
+       xlab = titles[i],
+       ylab = "Log GFP",
+       main = titles[i],
+       pch = 16,
+       col = adjustcolor("gray40", 0.2))
+
+  lines(lowess(x, y), col = "red", lwd = 2)
+}
+
+par(mfrow = c(1, 1))
+```
+
 
 ```{r}
 # Compare M0 and M1
@@ -956,7 +1116,7 @@ BIC(m0_ml, m1_ml)
 # Model 2: random intercept and all three random slopes
 
 m2 <- lmer(
-  log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + log_land + 
+  log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg + 
     (1 + rem_lag_binary + log_labor + farm_tech | hhid),
   data = model_data,
   REML = TRUE,
@@ -970,7 +1130,7 @@ isSingular(m2)
 ```{r}
 # Model 3: remove the random slope for remittance receipt
 m3 <- lmer(log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech +
-                   log_land + (1 + log_labor + farm_tech | hhid),
+                   land_avg + (1 + log_labor + farm_tech | hhid),
                  data = model_data,
                  REML = TRUE,
                  control = lmerControl(optimizer = "bobyqa"))
@@ -983,7 +1143,7 @@ isSingular(m3)
 # Model 4: Remove the random slope for hired labor
 
 m4 <- lmer(
-  log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + log_land + 
+  log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg + 
     (1 + rem_lag_binary + farm_tech | hhid),
   data = model_data,
   REML = TRUE,
@@ -997,7 +1157,7 @@ isSingular(m4)
 ```{r}
 # Model 5: Remove the random slope for farm technology
 
-m5 <- lmer(log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + log_land +
+m5 <- lmer(log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg +
              (1 + rem_lag_binary + log_labor | hhid),
            data = model_data,
            REML = TRUE,
@@ -1066,7 +1226,7 @@ modelsummary(
     "rem_lag_binary" = "Lagged remittance receipt (0/1)",
     "log_labor" = "ln(1 + Hired labor)",
     "farm_tech" = "Farm technology count (0-3)",
-    "log_land" = "ln(1 + Avergae land owned)"
+    "land_avg" = "Average land owned"
 ),
   gof_map = c("nobs"),
   fmt = 3,
