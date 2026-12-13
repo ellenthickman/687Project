@@ -1,0 +1,1284 @@
+---
+title: "687Project_original"
+author: "Ellen, Beining, and Wenyi"
+date: "2026-12-12"
+output: html_document
+---
+
+---
+title: "687 Project"
+author: "Ellen Hickman, Wenyi Wang, & Beining Niu"
+date: "2026-09-12"
+output:
+  pdf_document: default
+  word_document: default
+fontsize: 12pt
+header-includes:
+  - \usepackage{float}
+  - \usepackage{setspace}
+  - \doublespacing
+---
+
+## Introduction
+
+In Nepal’s Chitwan Valley, remittances from family members living away from home may help households cover farming expenses. For instance, families can use remittances to purchase seeds and fertilizers, hire labor, or rent farm equipment. At the same time, when family members leave home, fewer people may be available to work on the farm. Therefore, it is unclear whether households that receive more remittances have higher agricultural sales revenue.
+
+This study uses data from the Chitwan Valley Family Study in Nepal to investigate the relationship between the remittances received by households in the previous year and their gross farm product (GFP) in the current year. We measure GFP as the estimated annual value of sales from 15 selected agricultural products and activities. The analysis will consider land holdings, hired labor, and the use of farm equipment. It will also account for the correlation between observations from the same household across years.
+
+```{r, include=FALSE}
+## 1. Load necessary libraries
+library(tidyverse)
+library(knitr)
+library(tinytex)
+options(scipen = 999)
+```
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  fig.width = 5,
+  fig.height = 3.2,
+  out.width = "75%",
+  fig.align = "center",
+  fig.pos = "H"
+)
+```
+
+```{r, include = FALSE, tidy = FALSE}
+# 2. Import CVFS data: Labour Outmigration, Agricultural Productivity and Food Security, Nepal, 2064-2072
+# A. Load data
+github_remittance_url <- paste0(
+  "https://github.com/ellenthickman/687Project/raw/",
+  "refs/heads/main/36755-0001-Data.rda"
+)
+
+temp_env <- new.env()
+loaded_names <- load(url(github_remittance_url), envir = temp_env)
+
+loaded_names
+remit_w <- temp_env[[loaded_names[1]]]
+
+# B. Select variables
+tv_prefixes <- c(
+
+  # Farming
+  "A1_",
+  
+  # Land
+  "A10_",
+
+  # Annual agricultural activity indicators
+  "B11_", "B12_", "B13_", "B14_", "B15_", "B16_",
+  "B17_1_", "B17_2_", "B17_3_", "B17_4_",
+  "B17_5_", "B17_6_", "B17_7_",
+  "D30_", "D31_",
+
+  # Sales variables
+  "B11C_", "B12C_", "B13C_", "B14C_", "B15C_",
+  "B16B_",
+  "B17_1B_", "B17_2B_", "B17_3B_", "B17_4B_",
+  "B17_5B_", "B17_6B_", "B17_7B_",
+  "D30B_", "D31B_",
+
+  # Other model variables
+  "C18_", "C19_", "C20_", "C21_", "REM"
+)
+
+remit_w <- remit_w |>
+  select(
+    HHID,
+    ETHNICITY,
+    starts_with(tv_prefixes),
+    -ends_with(c("63", "72")) # Excluding year 2063 due to missing data in gfp indicator and 2072 due to missing variables and missing conversion data
+  ) 
+
+# C. Transform from wide to long
+remit_l <- remit_w |>
+  pivot_longer(
+    cols = matches(
+      paste0(
+        "^(",
+        paste(tv_prefixes, collapse = "|"),
+        ")(64|65|66|67|68|69|70|71)$" 
+      )
+    ),
+    names_to = c(".value", "year"),
+    names_pattern = "^(.*?)(64|65|66|67|68|69|70|71)$",
+    names_transform = list(year = as.integer)
+  )
+```
+
+## Methods
+
+### Data
+We use data from the Chitwan Valley Family Study (CVFS) module Labour Outmigration, Agricultural Productivity and Food Security, Nepal, which collected annual information from the same households. Our analysis covers the Nepali years 2064–2071 (approximately 2007–2015). We exclude 2063 because the farm sales components are missing, and we exclude 2072 because several key variables and crop price data are unavailable. The lagged-remittance models use outcome observations from 2065–2071, with remittances measured in the preceding year.
+
+```{r, include = FALSE, tidy=FALSE}
+# 3. Clean Data
+# A. Create a gross farm product
+# i. Convert KG amounts to rupees per kg using Ministry of Agriculture data: https://caidmp.gov.np/downloadsfiles/special-issue-book-2072_price-%281%29-1692180081.pdf 
+  # Download data
+  library(readxl)
+  
+  conversion_url <- "https://github.com/ellenthickman/687Project/raw/refs/heads/main/conversion.xlsx"
+  
+  tmp <- tempfile(fileext = ".xlsx")
+  download.file(conversion_url, tmp, mode = "wb")
+  
+  conversion_data <- read_excel(tmp)
+  
+  unlink(tmp)
+  
+  # Lowercase all column names
+  conversion_data <- conversion_data %>% rename_with(tolower)
+  
+  # Convert long data to wide format
+  conversion_w <- conversion_data %>%
+    pivot_wider(
+      names_from = commodities,  # Column containing the future header names
+      values_from = rupees_per_kg,  # Column containing the actual data values
+      names_prefix = "price_"      # This creates columns like price_B11C_ so names don't clash
+    )
+  
+  # Join by year and multiply each crop column by its matching price column
+  remit_l <- remit_l %>%
+    left_join(conversion_w, by = "year") %>%
+    mutate(
+      # Multiply the KG amounts by the matching rupee per kg prices
+      B11C_rupees = B11C_ * price_B11C_,
+      B12C_rupees = B12C_ * price_B12C_,
+      B13C_rupees = B13C_ * price_B13C_,
+      B14C_rupees = B14C_ * price_B14C_,
+      B15C_rupees = B15C_ * price_B15C_
+    ) %>%
+    # Optional: drop the temporary price columns to keep your dataset clean
+    select(-starts_with("price_"))
+
+## ii. Set variable list
+gfp_vars <- c("B11C_rupees", # Rice (KG originally)
+              "B12C_rupees", # Maize (KG originally)
+              "B13C_rupees", # Wheat (KG originally)
+              "B14C_rupees", # Mustard (KG originally)
+              "B15C_rupees", # Red Lentil (KG originally)
+              "B16B_", # Vegetable
+              "B17_1B_", # Buckwheat
+              "B17_2B_", # Finger millet
+              "B17_3B_", # Sesame
+              "B17_4B_", # Kidney bean
+              "B17_5B_", # Pea/gram
+              "B17_6B_", # Cowpea/bean
+              "B17_7B_", # Other crops
+              "D30B_", # Poultry production
+              "D31B_") # Other farming production
+
+## iii. Distinguish no activity from unknown sales
+  # Activity indicators corresponding to the 15 sales components
+  activity_vars <- c(
+    "B11_", "B12_", "B13_", "B14_", "B15_",
+    "B16_",
+    "B17_1_", "B17_2_", "B17_3_", "B17_4_",
+    "B17_5_", "B17_6_", "B17_7_",
+    "D30_", "D31_"
+  )
+  
+  # Check that all required variables exist
+  stopifnot(
+    length(gfp_vars) == length(activity_vars),
+    all(gfp_vars %in% names(remit_l)),
+    all(activity_vars %in% names(remit_l))
+  )
+  
+  # Convert sales components to numeric
+  remit_l <- remit_l |>
+    mutate(
+      across(
+        all_of(gfp_vars),
+        ~ as.numeric(as.character(.x))
+      )
+    )
+  
+  # Treat confirmed non-activity as a structural zero
+  for (i in seq_along(gfp_vars)) {
+  
+    sales_var <- gfp_vars[i]
+    activity_var <- activity_vars[i]
+  
+    activity <- as.character(remit_l[[activity_var]])
+    sales <- remit_l[[sales_var]]
+  
+    no_activity <- !is.na(activity) &
+      (activity == "0" | startsWith(activity, "(0)"))
+  
+    # Stop if an activity is marked No but sales are positive
+    inconsistent <- no_activity & !is.na(sales) & sales > 0
+  
+    if (any(inconsistent)) {
+      stop(
+        paste(
+          "Check inconsistent records for",
+          activity_var, "and", sales_var
+        )
+      )
+    }
+  
+    # Confirmed no activity + missing sales = 0
+    sales[no_activity & is.na(sales)] <- 0
+  
+    # Unknown activity status = unknown sales component
+    sales[is.na(activity)] <- NA_real_
+  
+    remit_l[[sales_var]] <- sales
+  }
+
+## iv. Calculate GFP
+remit_l <- remit_l |>
+  mutate(
+    n_missing_gfp = rowSums(
+      is.na(pick(all_of(gfp_vars)))
+    ),
+
+    # If any component remains unknown, GFP remains NA
+    gfp = rowSums(
+      pick(all_of(gfp_vars)),
+      na.rm = FALSE
+    )
+  )
+
+  # Check the revised GFP
+  remit_l |>
+    group_by(year) |>
+    summarise(
+      total = n(),
+      gfp_available = sum(!is.na(gfp)),
+      gfp_missing = sum(is.na(gfp)),
+      gfp_zero = sum(gfp == 0, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    knitr::kable(
+      caption = "GFP availability by year: before filtering"
+    )
+
+## v. Delete households who aren't farming for all years
+remit_l <- remit_l %>%
+  group_by(HHID) %>%
+  filter(!all(A1_ == "(00) No", na.rm = TRUE)) %>%
+  ungroup()
+
+  # Check the revised GFP
+  remit_l |>
+    group_by(year) |>
+    summarise(
+      total = n(),
+      gfp_available = sum(!is.na(gfp)),
+      gfp_missing = sum(is.na(gfp)),
+      gfp_zero = sum(gfp == 0, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    knitr::kable(
+      caption = "GFP availability by year: after removing non-farming households"
+    )
+
+## vi. Delete farms who haven't made money across all years
+remit_l <- remit_l |>
+  group_by(HHID) |>
+  filter(any(gfp > 0, na.rm = TRUE)) |>
+  ungroup()
+
+  # Check the revised GFP
+  remit_l |>
+    group_by(year) |>
+    summarise(
+      total = n(),
+      gfp_available = sum(!is.na(gfp)),
+      gfp_missing = sum(is.na(gfp)),
+      gfp_zero = sum(gfp == 0, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    knitr::kable(
+      caption = "GFP availability by year: after removing households with no sales"
+    )
+
+## vii. Remove variables in gfp_vars
+remit_l <- remit_l |>
+  select(-any_of(gfp_vars))
+```
+The original dataset contains 2,255 households. We first drop households that reported no farming activity in every year, as well as households with no observed farming-status response, leaving 1,795 households. We then retain households with a recorded positive value for the constructed farm sales measure in at least one observed year, leaving 1,290 households. After household-level exclusions, the dataset included 9,100 household-year records from 1,290 households. The lagged multilevel models used 8,083 household-year observations from 1,290 households after restricting the outcome years and applying the model’s variable-availability criteria. Therefore, the findings apply to the selected households with at least one year of recorded positive farm sales.
+
+
+```{r, include = FALSE}
+# B. Rename variables
+remit_l <- remit_l |>
+  rename(
+    rem = REM,
+    hired_lab = C21_,
+    land_owned = A10_,
+    hhid = HHID,
+    ethnic = ETHNICITY,
+    tractor_time = C18_,
+    thresher_used = C19_,
+    motor_used = C20_
+  )
+```
+
+```{r, include = FALSE}
+# C. Create farm technology indicator
+remit_l <- remit_l |>
+  mutate(
+    tractor_used = case_when(
+      tractor_time == 0 ~ 0,
+      tractor_time > 0 & tractor_time <= 6600 ~ 1,
+      TRUE ~ NA_real_),
+    across(c(thresher_used, motor_used),
+           ~ case_when(
+             as.character(.x) %in% c("(0) No" , "0")  ~ 0,
+             as.character(.x) %in% c("(1) Yes", "1")  ~ 1,
+             TRUE ~ NA_real_)),
+    farm_tech = tractor_used + thresher_used + motor_used)
+```
+
+```{r, include = FALSE}
+# D. Transform land owned from a time variant to a time invariant variable
+# i. Summary of land owned by year
+remit_l |>
+  group_by(year) |>
+  summarise(
+    Min = min(land_owned, na.rm = TRUE),
+    Q1 = quantile(land_owned, 0.25, na.rm = TRUE),
+    Median = median(land_owned, na.rm = TRUE),
+    Mean = mean(land_owned, na.rm = TRUE),
+    Q3 = quantile(land_owned, 0.75, na.rm = TRUE),
+    Max = max(land_owned, na.rm = TRUE)
+  ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 2))) |>
+  kable(caption = "Summary of land owned by year (Katha)")
+
+## ii. View who has changed in land ownership over the years
+land_change <- remit_l |>
+  group_by(hhid) |>
+  summarize(distinct_values = n_distinct(land_owned, na.rm = TRUE))
+
+land_change |>
+  count(distinct_values)
+
+tv_land <- remit_l |>
+  group_by(hhid) |>
+  filter(n_distinct(land_owned, na.rm = TRUE) > 1) |>
+  ungroup(); tv_land
+
+land_variance <- remit_l |>
+  group_by(hhid) |>
+  filter(n_distinct(land_owned, na.rm = TRUE) > 1) |> # Optional: keep to only look at varying households
+  summarize(
+    land_var = var(land_owned, na.rm = TRUE),
+    .groups = "drop"
+  ); land_variance
+
+## iii. Create an average
+remit_l <- remit_l |>
+    group_by(hhid) |>
+  mutate(
+    land_avg = mean(land_owned, na.rm = TRUE)
+  ) |>
+  ungroup()
+```
+
+### Variables
+The outcome was gross farm product (GFP), measured as the estimated annual value of selected agricultural sales in Nepalese rupees. GFP combined 15 sales components covering crops, poultry, and other farming activities. Crop quantities were converted to monetary values using the available price data.
+
+The main predictor was household remittances received in the previous year. For example, GFP in Nepali year 2065 was paired with remittances from year 2064. The models also included year, hired labor, farm technology, and land owned. Farm technology was measured as the number of three machinery types used by the household: a tractor, thresher, and motor.
+
+Of the `r nrow(land_change)` households, `r sum(land_change$distinct_values > 1)` (`r round(100 * mean(land_change$distinct_values > 1))`%) report a change in land owned across the 8 survey years (2064–2071), and most of them (`r sum(land_change$distinct_values == 2)` households) change only once. We therefore use each household's average land owned across years (`land_avg`) as a time-invariant household-level measure.
+
+### Data preparation
+Sales quantities for rice, maize, wheat, mustard, and red lentil were converted into monetary values using crop prices. These values were combined with the recorded sales values of the remaining products and activities to construct annual GFP.
+
+We used the corresponding activity indicators to distinguish confirmed non-activity from unknown sales. When a household reported no activity and the sales value was missing, that component was treated as zero. When the sales value remained unknown, or the activity status was missing, the component was treated as missing. GFP was set to missing if any component remained unknown.
+
+GFP, lagged remittances, hired labor, and average land owned were transformed using log(x + 1).
+```{r, include=FALSE}
+### G. Check missing values vs 0 sales
+raw_data <- temp_env[[loaded_names[1]]]
+
+check_vars <- c(
+  "B11C_", "B12C_", "B13C_", "B14C_", "B15C_",
+  "B16B_",
+  "B17_1B_", "B17_2B_", "B17_3B_", "B17_4B_",
+  "B17_5B_", "B17_6B_", "B17_7B_",
+  "D30B_", "D31B_"
+)
+
+missing_check <- lapply(63:72, function(y) {
+
+  column_names <- paste0(check_vars, y)
+  components <- raw_data[, column_names, drop = FALSE]
+
+  stopifnot(all(vapply(components, is.numeric, logical(1))))
+
+  # Number of nonmissing components in each household-year
+  n_observed <- rowSums(!is.na(components))
+
+  # Reproduce the original calculation ONLY to diagnose missingness
+  original_sum <- rowSums(components, na.rm = TRUE)
+
+  data.frame(
+    year = 2000 + y,
+    total = nrow(components),
+    all_missing = sum(n_observed == 0),
+    partially_missing = sum(
+      n_observed > 0 & n_observed < length(check_vars)
+    ),
+    complete = sum(n_observed == length(check_vars)),
+    all_missing_but_sum_zero = sum(
+      n_observed == 0 & original_sum == 0
+    )
+  )
+})
+
+missing_check <- bind_rows(missing_check)
+
+kable(
+  missing_check,
+  caption = "Missingness in the original GFP components"
+)
+```
+
+```{r, include=FALSE}
+#Questions corresponding to the sales variables in check_vars
+question_vars <- c(
+  "B11_", "B12_", "B13_", "B14_", "B15_", "B16_", paste0("B17_", 1:7, "_"),
+  "D30_", "D31_"
+)
+
+eligibility_check <- data.frame()
+
+for(y in 64:71) {
+  for(i in seq_along(check_vars)) {
+    sales_name <- paste0(check_vars[i], y)
+    question_name <- paste0(question_vars[i],y)
+    
+    stopifnot(
+      sales_name %in% names(raw_data),
+      question_name %in% names(raw_data)
+    )
+    
+    sales <- raw_data[[sales_name]]
+    response <- as.character(raw_data[[question_name]])
+    
+    counts <- as.data.frame(
+      table(response[is.na(sales)], useNA = "ifany"),
+      stringsAsFactors = FALSE
+    )
+    names(counts) <- c("response", "n")
+    
+    if(nrow(counts) > 0) {
+      counts$year <- 2000 + y
+      counts$variable <- sales_name
+      eligibility_check <- rbind(eligibility_check, counts)
+    }
+  }
+}
+
+view(eligibility_check)
+```
+
+```{r, include=FALSE}
+eligibility_check %>%
+  group_by(response) %>%
+  summarise(n = sum(n), .groups = "drop")
+```
+
+### Statistical analysis
+We used descriptive statistics and plots to examine the study variables and their patterns over time. We then fitted multilevel models to account for repeated annual observations within households. Year was included as a categorical variable, with 2065 as the reference year. The models used a common analysis sample.
+
+We began with an unconditional random-intercept model and then added lagged remittances, hired labor, farm technology, average land owned, and year as fixed effects. In subsequent models, we considered household-specific random slopes for lagged remittances, hired labor, and farm technology.
+
+We compared model fit using AIC, BIC, and likelihood ratio tests. We also checked for singularity and convergence warnings. Comparisons of random-effects structures were interpreted cautiously because variance parameters can lie on the boundary of the parameter space.
+
+### Descriptive statistics
+```{r, include = FALSE}
+#### A. Gross farm productivity 
+remit_l |>
+  group_by(year) |>
+  summarise(
+    Min = min(gfp, na.rm = TRUE),
+    Q1 = quantile(gfp, 0.25, na.rm = TRUE),
+    Median = median(gfp, na.rm = TRUE),
+    Mean = mean(gfp, na.rm = TRUE),
+    Q3 = quantile(gfp, 0.75, na.rm = TRUE),
+    Max = max(gfp, na.rm = TRUE)
+  ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
+  kable(caption = "Summary of Gross Farm Product by year (Rupees)")
+```
+
+### B. Remittances
+
+```{r, include = FALSE}
+#### B. Remittances
+remit_l |>
+  group_by(year) |>
+  summarise(
+    Min = min(rem, na.rm = TRUE),
+    Q1 = quantile(rem, 0.25, na.rm = TRUE),
+    Median = median(rem, na.rm = TRUE),
+    Mean = mean(rem, na.rm = TRUE),
+    Q3 = quantile(rem, 0.75, na.rm = TRUE),
+    Max = max(rem, na.rm = TRUE)
+  ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
+  kable(caption = "Summary of remittances by year (Rupees)")
+```
+
+```{r, include = FALSE}
+rem_plot <- remit_l |>
+  filter(!is.na(rem)) |>
+  ggplot(aes(x = rem)) +
+  geom_histogram(
+    bins = 30, fill = "skyblue", color = "white"
+  ) +
+  labs(
+    title = "Distribution of remittances (orginal scale)",
+    subtitle = "Years 2063-2071 combined",
+    x = "Remittances (Rupees)",
+    y = "Number of observations"
+  ) +
+  theme_classic()
+rem_plot
+```
+The main independent variable of interest, remittances, is originally right-skewed with the modal value of zero rupees across the eight years. Due to the high right skew, and the interest to keep farming households who do not receive any remittances in the analytical dataset, the remittance variable is log-transformed. 
+```{r remittance-distribution, echo=FALSE, tidy=FALSE, fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Distribution of remittances, 2064–2071 (Bikram Sambat)."}
+rem_plot_log <- remit_l |>
+  filter(!is.na(rem), rem >= 0) |>
+  ggplot(aes(x = log1p(rem))) +
+  geom_histogram(
+    bins = 30,
+    fill = "grey70",
+    color = "white",
+    linewidth = 0.3
+  ) +
+  labs(
+    x = "Remittances, ln(1 + amount)",
+    y = "Household-year observations"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    plot.margin = margin(8, 12, 8, 8)
+  )
+
+rem_plot_log
+```
+
+```{r, include = FALSE}
+### C. Farm technology
+# i. Summary of farm tech indicator by year (1:3)
+remit_l |>
+  group_by(year) |>
+  summarise(
+    N = sum(!is.na(farm_tech)),
+    Missing = sum(is.na(farm_tech)),
+    Min = min(farm_tech, na.rm = TRUE),
+    Q1 = quantile(farm_tech, 0.25, na.rm = TRUE),
+    Median = median(farm_tech, na.rm = TRUE),
+    Mean = mean(farm_tech, na.rm = TRUE),
+    Q3 = quantile(farm_tech, 0.75, na.rm = TRUE), 
+    Max = max(farm_tech, na.rm = TRUE)
+    ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 2))) |>
+  kable(caption = "Summary of farm technology indiactor (0-3) by year")
+
+# ii. Distribution of farm tech indicator across years
+farm_tech_all_years_plot <- remit_l |>
+  filter(!is.na(farm_tech)) |>
+  ggplot(aes(x = factor(farm_tech))) +
+  geom_bar(fill = "skyblue") +
+  labs(
+    title = "Distribution of farm technology indicator (years 63-72 combined)",
+    x = "Number of machinery types used",
+    y = "Number of observations"
+  ) +
+  theme_classic()
+
+farm_tech_all_years_plot
+
+### Note: This plot excludes missing values.
+```
+The farm technology indicator, comprised of a composite score of whether or not the farming household uses a tractor, a thresher, and a motor for each year, is considered as a time-variant variable as the distribution of farm technology shifts to the right as the years progress. 
+```{r farm-tech-by-year, echo=FALSE, tidy=FALSE, fig.width=7, fig.height=6, out.width="50%", fig.align="center", fig.cap="Distribution of farm technology use by year, 2064–2071 (Bikram Sambat). The indicator counts use of tractors, threshers, and motors (0–3). Observations with missing indicators are excluded."}
+# iii. Distribution of farm tech indicator by year 
+farm_tech_by_year_plot <- remit_l |>
+  filter(!is.na(farm_tech), year != 63) |>
+  ggplot(aes(x = factor(farm_tech, levels = 0:3))) +
+  geom_bar(
+    fill = "grey70",
+    color = "white",
+    linewidth = 0.3,
+    width = 0.75
+  ) +
+  facet_wrap(
+    ~ year,
+    ncol = 3,
+    labeller = labeller(
+      year = function(x) paste0("20", x)
+    )
+  ) +
+  scale_x_discrete(drop = FALSE) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  labs(
+    x = "Number of machinery types used",
+    y = "Household observations"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 9, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    strip.background = element_blank(),
+    strip.text = element_text(size = 11),
+    panel.spacing = grid::unit(1, "lines"),
+    plot.margin = margin(8, 12, 8, 8)
+  )
+
+farm_tech_by_year_plot
+# Note: This plot excludes missing values and data in year 63 (only one observation).
+```
+The median and mean number of hired laborers decreased over the study period, while a small number of households hired very large numbers of laborers in every year, making the distribution highly right-skewed (Table 1).
+
+Note: This plot excludes missing values and data in year 63 (only one observation).
+
+```{r, echo = FALSE}
+### D. # of Hired laborers
+remit_l |>
+  group_by(year) |>
+  summarise(
+    Min = min(hired_lab, na.rm = TRUE),
+    Q1 = quantile(hired_lab, 0.25, na.rm = TRUE),
+    Median = median(hired_lab, na.rm = TRUE),
+    Mean = mean(hired_lab, na.rm = TRUE),
+    Q3 = quantile(hired_lab, 0.75, na.rm = TRUE),
+    Max = max(hired_lab, na.rm = TRUE)
+  ) |>
+  mutate(across(where(is.numeric), \(x) round(x, 0))) |>
+  kable(caption = "Summary of hired laborers by year")
+```
+
+```{r hired-labor-by-year, include=FALSE, tidy=FALSE, fig.width=7, fig.height=6, out.width="50%", fig.align="center", fig.cap="Distribution of hired labor by year, 2064–2071 (Bikram Sambat). Observations with missing hired labor values are excluded."}
+labor_plot <- remit_l |>
+  filter(!is.na(hired_lab)) |>
+  ggplot(aes(x = hired_lab)) +
+  geom_histogram(
+    bins = 30,
+    fill = "grey70",
+    color = "white",
+    linewidth = 0.3
+  ) +
+  facet_wrap(
+    ~ year,
+    ncol = 3,
+    labeller = labeller(
+      year = function(x) paste0("20", x)
+    )
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  labs(
+    x = "Number of hired laborers",
+    y = "Household observations"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 9, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    strip.background = element_blank(),
+    strip.text = element_text(size = 11),
+    panel.spacing = grid::unit(1, "lines"),
+    plot.margin = margin(8, 12, 8, 8)
+  )
+
+labor_plot
+```
+The mean of average land owned by farming household across years is approximately 15 katha, with a strong right skew. Due to this non-normality, the log-transformed variable of average land owned is used in the multilevel regression model. 
+
+```{r average-land-distribution, echo=FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="70%", fig.align="center", fig.cap="Distribution of average land owned per household (katha), 2064–2071 (Bikram Sambat). Household averages are calculated across available years; households with missing averages are excluded."}
+land_avg_plot <- remit_l |>
+  distinct(hhid, land_avg) |>
+  filter(!is.na(land_avg)) |>
+  ggplot(aes(x = land_avg)) +
+  geom_histogram(
+    bins = 30,
+    fill = "grey70",
+    color = "white",
+    linewidth = 0.3
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  labs(
+    x = "Average land owned (katha)",
+    y = "Number of households"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    plot.margin = margin(8, 12, 8, 8)
+  )
+
+land_avg_plot
+
+### iii. Distribution of land owned by year
+# land_plot_by_year <- remit_l |>
+#   filter(!is.na(land_owned), year != 63) |>
+#   ggplot(aes(x = land_owned)) +
+#   geom_bar(fill = "skyblue") +
+#   facet_wrap(~ year, ncol = 3) +
+#   scale_x_continuous(
+#     limits = c(0,100)
+#   ) +
+#   labs(
+#     title = "Distribution of land owned by year",
+#     x = "Land owned (Katha)",
+#     y = "Number of household observations") +
+#   theme_classic()
+# 
+# land_plot_by_year
+```
+The ethnic composition of the households is made up of five major ethnic groups in Chitwan Valley, including the 'others' ethnic group. As ethnicity is significantly related with occupation, religion, and socioeconomic status, including the time-invariant ethnicity variable will theoretically an important covariate in the model.  
+```{r ethnicity-table, echo=FALSE, tidy=FALSE}
+# Keep one row per household
+households <- remit_l[!duplicated(remit_l$hhid), ]
+
+# Count households by ethnicity
+ethnicity <- as.character(households$ethnic)
+ethnicity[is.na(ethnicity)] <- "Missing"
+
+ethnicity_table <- as.data.frame(
+  table(ethnicity),
+  stringsAsFactors = FALSE
+)
+
+names(ethnicity_table) <- c("Ethnic group", "Households")
+
+# Calculate percentages
+ethnicity_table$`Percent (%)` <- round(
+  100 * ethnicity_table$Households / sum(ethnicity_table$Households),
+  1
+)
+
+# Display the table
+knitr::kable(
+  ethnicity_table,
+  caption = paste0(
+    "Ethnic composition of sample households (N = ",
+    nrow(households), ")"
+  ),
+  booktabs = TRUE,
+  align = c("l", "r", "r")
+)
+```
+
+The dependent variable, GFP, varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts. The mean log(1 + GFP) fluctuates only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
+
+GFP is measured in rupees, using the crop-price conversions in Section 3.
+The analysis covers Nepali years 2064–2071.
+
+```{r, include=FALSE}
+## 6. Running Models
+### A. Plots
+library(ggplot2)
+
+analysis_data <- remit_l |>
+  filter(year >= 64, year <= 71) |>
+  mutate(
+    year_bs = 2000 + year,
+    time = year - 64,
+    hhid = factor(hhid),
+    ethnic = factor(ethnic),
+    log_rem = log1p(rem),
+    log_labor = log1p(hired_lab),
+    log_land = log1p(land_avg)
+  )
+
+analysis_data <- analysis_data |>
+  mutate(
+    gfp_preview = gfp,
+    log_gfp = log1p(gfp)
+  )
+
+```
+
+```{r, include = FALSE}
+rem_lag_data <- raw_data %>%
+  select (HHID, all_of(paste0("REM", 63:70))) %>%
+  pivot_longer(
+    cols = -HHID,
+    names_to = "year",
+    names_prefix = "REM",
+    values_to = "rem_lag"
+  ) %>%
+  mutate(year = as.integer(year) + 1) %>%
+  rename(hhid = HHID)
+
+analysis_data <- analysis_data %>%
+  left_join(rem_lag_data, by = c("hhid", "year")) %>%
+  mutate(log_rem_lag = log1p(rem_lag))
+
+#check current and previous-year remittances
+analysis_data %>%
+  select(hhid, year, rem, rem_lag) %>%
+  head(10)
+  
+```
+
+
+```{r, include = FALSE, warning=FALSE, fig.cap="Distribution of household mean log(1 + GFP), 2064–2071"}
+#### i. GFP by HH
+hh_summary <- analysis_data |>
+  group_by(hhid) |>
+  summarise(
+    mean_log_gfp = mean(log_gfp, na.rm = TRUE)
+  )
+
+ggplot(hh_summary, aes(x = mean_log_gfp)) +
+  geom_histogram(
+    bins = 30,
+    fill = "skyblue",
+    color = "white"
+  ) +
+  labs(
+    title = "GFP differences between households",
+    x = "Household mean of log(1 + GFP)",
+    y = "Number of households"
+  ) +
+  theme_classic()
+```
+
+Household average GFP varies widely across households, indicating substantial between-household differences in farm sales and supporting the use of multilevel models with household random intercepts.
+
+```{r, include=FALSE}
+#### ii. GFP by year
+year_summary <- analysis_data |>
+  group_by(year_bs) |>
+  summarise(
+    n_households = sum(!is.na(log_gfp)),
+    mean_log_gfp = mean(log_gfp, na.rm = TRUE),
+    sd_log_gfp = sd(log_gfp, na.rm = TRUE)
+  )
+
+kable(
+  year_summary,
+  digits = 3,
+  caption = "GFP by year"
+)
+```
+
+```{r mean-gfp-by-year, echo=FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Mean ln(1 + gross farm product) by year, 2064–2071 (Bikram Sambat)."}
+ggplot(
+  year_summary,
+  aes(x = year_bs, y = mean_log_gfp)
+) +
+  geom_line(
+    color = "grey30",
+    linewidth = 0.6
+  ) +
+  geom_point(
+    color = "black",
+    size = 2
+  ) +
+  scale_x_continuous(
+    breaks = 2064:2071
+  ) +
+  labs(
+    x = "Year (Bikram Sambat)",
+    y = "Mean ln(1 + gross farm product)"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    plot.margin = margin(8, 12, 8, 8)
+  )
+```
+
+Mean log(1 + GFP) fluctuated only slightly across years, with no clear upward or downward trend, so year is modeled as a set of dummy variables rather than a linear time trend.
+
+```{r, include = FALSE}
+#### iii. GFP by HH and year
+hh_counts <- analysis_data |>
+  group_by(hhid) |>
+  summarise(
+    n_years = sum(!is.na(log_gfp))
+  ) |>
+  filter(n_years >= 2)
+
+set.seed(687)
+
+selected_households <- sample(
+  hh_counts$hhid,
+  size = min(20, nrow(hh_counts))
+)
+
+set.seed(123)
+
+trajectory_data <- analysis_data |>
+  filter(hhid %in% selected_households)
+```
+
+
+```{r household-gfp-trajectories, echo = FALSE, tidy=FALSE, fig.pos="H", fig.width=6, fig.height=3.8, out.width="50%", fig.align="center", fig.cap="Trajectories of ln(1 + gross farm product) for 20 randomly selected households, 2064–2071 (Bikram Sambat)."}
+
+ggplot(
+  trajectory_data,
+  aes(
+    x = year_bs,
+    y = log_gfp,
+    group = hhid
+  )
+) +
+  geom_line(
+    color = "grey50",
+    linewidth = 0.4,
+    alpha = 0.7,
+    na.rm = TRUE
+  ) +
+  geom_point(
+    color = "grey30",
+    size = 1.2,
+    alpha = 0.7,
+    na.rm = TRUE
+  ) +
+  scale_x_continuous(
+    breaks = 2064:2071
+  ) +
+  labs(
+    x = "Year (Bikram Sambat)",
+    y = "ln(1 + gross farm product)"
+  ) +
+  theme_classic(base_size = 11, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = 11),
+    axis.text = element_text(size = 10, color = "black"),
+    axis.title.x = element_text(margin = margin(t = 8)),
+    axis.title.y = element_text(margin = margin(r = 8)),
+    axis.line = element_line(linewidth = 0.4),
+    axis.ticks = element_line(linewidth = 0.4),
+    plot.margin = margin(8, 12, 8, 8)
+  )
+```
+
+Farm sales differ substantially across households and also fluctuate from year to year within the same household, with some households reporting zero sales in certain years.
+
+
+```{r, include=FALSE}
+#### iv. Plot subgroup proportions
+gfp_threshold <- quantile(
+  analysis_data$gfp_preview,
+  probs = 0.75,
+  na.rm = TRUE
+)
+
+subgroup_data <- analysis_data |>
+  mutate(
+    above_threshold = ifelse(
+      gfp_preview > gfp_threshold,
+      1,
+      0
+    )
+  ) |>
+  filter(
+    !is.na(ethnic),
+    !is.na(above_threshold)
+  ) |>
+  group_by(ethnic, year_bs) |>
+  summarise(
+    proportion = mean(above_threshold),
+    .groups = "drop"
+  )
+```
+
+```{r, include = FALSE, fig.cap="Proportion of households above the 75th percentile of GFP by ethnicity, 2064–2071"}
+ggplot(
+  subgroup_data,
+  aes(
+    x = year_bs,
+    y = proportion,
+    color = ethnic,
+    group = ethnic
+  )
+) +
+  geom_line() +
+  geom_point() +
+  scale_x_continuous(breaks = 2064:2071) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(
+    x = "Nepali year (BS)",
+    y = "Proportion",
+    color = "Ethnicity"
+  ) +
+  theme_classic()
+```
+
+### Multilevel model results
+```{r, include=FALSE}
+### B. Run model
+#### i. Mutli-level for continuous outcome
+library(lme4)
+library(lmerTest)
+library(dplyr)
+library(knitr)
+
+# Prepare a common analysis sample
+# Keep the same households and observations
+# for all model comparisons
+
+model_data <- analysis_data |>
+  filter(
+    year >= 65,
+    year <= 71,
+    is.finite(log_gfp),
+    is.finite(log_rem_lag),
+    is.finite(log_labor),
+    is.finite(farm_tech),
+    is.finite(log_land),
+    !is.na(time),
+    !is.na(ethnic),
+    !is.na(hhid)
+  ) |>
+  mutate(
+    hhid = factor(hhid),
+    ethnic = factor(ethnic),
+    time_f = factor(time)
+  ) |>
+  droplevels()
+
+# Check sample size
+cat("Observations:", nrow(model_data), "\n")
+cat("Households:", n_distinct(model_data$hhid), "\n")
+table(model_data$time_f)
+```
+
+```{r, include = FALSE}
+####Empty Model (Unconditional Model)
+# Random intercept only
+m0 <- lmer(
+  log_gfp ~ 1 + (1 | hhid),
+  data = model_data,
+  REML = TRUE
+)
+
+summary(m0)
+
+# Calculate ICC
+vc <- as.data.frame(VarCorr(m0))
+
+var_hh <- vc$vcov[vc$grp == "hhid"]
+var_resid <- sigma(m0)^2
+
+ICC <- var_hh / (var_hh + var_resid)
+
+cat("Household variance:", var_hh, "\n")
+cat("Residual variance:", var_resid, "\n")
+cat("ICC:", ICC, "\n")
+```
+
+```{r, include = FALSE}
+####Add Level-1 Fixed Effects
+# Time, remittances, labor, farm technology and land
+m1 <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 | hhid),
+  data = model_data,
+  REML = TRUE
+)
+
+summary(m1)
+```
+
+```{r, include = FALSE}
+####Compare M0 and M1
+# Refit with ML because fixed effects differ
+m0_ml <- update(m0, REML = FALSE)
+m1_ml <- update(m1, REML = FALSE)
+
+anova(m0_ml, m1_ml)
+
+# Check AIC and BIC using ML fits
+AIC(m0_ml, m1_ml)
+BIC(m0_ml, m1_ml)
+```
+
+```{r, include = FALSE}
+# Step 2: Random intercept + random slope for remittances
+m2 <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 + log_rem_lag | hhid),
+  data = model_data,
+  REML = TRUE,
+  control = lmerControl(optimizer = "bobyqa")
+)
+
+summary(m2)
+```
+
+```{r, include = FALSE}
+anova(m1, m2, refit = FALSE)
+```
+
+```{r, include = FALSE}
+# M3: Random Intercept + Remittance and Labor Random Slopes
+m3 <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 + log_rem_lag + log_labor | hhid),
+  data = model_data,
+  REML = TRUE,
+  control = lmerControl(optimizer = "bobyqa")
+)
+
+summary(m3)
+```
+
+```{r, include = FALSE}
+anova(m2, m3, refit = FALSE)
+```
+
+```{r, include = FALSE}
+# M4: Random Intercept + Three Random Slopes
+m4 <- lmer(
+  log_gfp ~ time_f + log_rem_lag +
+    log_labor + farm_tech + log_land +
+    (1 + log_rem_lag + log_labor + farm_tech | hhid),
+  data = model_data,
+  REML = TRUE,
+   control = lmerControl(optimizer = "bobyqa")
+)
+
+summary(m4)
+```
+
+```{r, include = FALSE}
+# Compare M3 and M4
+anova(m3, m4, refit = FALSE)
+```
+
+```{r, include = FALSE}
+# M5: Only keep the random slopes of labor and farm_tech
+### Model 5
+m5 <- lmer(
+  log_gfp ~ time_f + log_rem_lag + log_labor + farm_tech + log_land +
+    (1 + log_labor + farm_tech | hhid),
+  data = model_data,
+  REML = TRUE,
+  control = lmerControl(optimizer = "bobyqa")
+)
+
+summary(m5)
+isSingular(m5)
+```
+
+The unconditional model showed an intraclass correlation (ICC) of `r round(ICC, 2)`, indicating that approximately `r round(100 * ICC)`% of the variation in log(1 + GFP) was between households in that model. Table 3 presents Models 1–5. Model 3 produced singularity and convergence warnings, so comparisons involving Model 3 should be interpreted cautiously.
+
+```{r mlm-table, echo=FALSE, message=FALSE, warning=FALSE}
+library(lmerTest)
+library(modelsummary)
+
+# 1. Store your 5 models
+models <- list(
+  "Model 1" = m1,
+  "Model 2" = m2,
+  "Model 3" = m3,
+  "Model 4" = m4,
+  "Model 5" = m5
+)
+
+# 3. Render directly into your knitted document
+modelsummary(
+  models,
+  estimate  = "{estimate}{stars}",
+  statistic = "({std.error})",
+  gof_omit  = "DF|Deviance|Log.Lik.|F|RMSE",
+  stars     = c('*' = .05, '**' = .01, '***' = .001),
+  title     = "Multilevel Models Predicting Outcome",
+  notes     = "Note. Standard errors in parentheses. * p < .05, ** p < .01, *** p < .001."
+)
+```
+Across the five models run, Model 4 yields the best fit, with the lowest AIC and BIC values (41,555.3 and 41,709.2, respectively). The likelihood ratio tests between Model 3 and Model 4 ($\chi^2(4)$ = 635.7, p < .001) and between Model 4 and Model 5 ($\chi^2(4)$ = 39.2, p < .001) are both significant. Because Model 4 and Model 5 differ only in the random slope for lagged remittances, this shows that the effect of remittances varies across households. However, the fixed effect of lagged (previous-year) logged remittances is small and not significant ($\beta$ = -0.009, p = .27), so we find no evidence that remittances received in the previous year are associated with gross farm product on average. Hired labor, farm technology, and land owned are all positively and significantly associated with gross farm product (p < .001).
+
+
+\[y_{ij}= \beta_0 + \beta_1{year} + \beta_2{log\_rem\_lag} + \beta_3{log\_labor} + \beta_4{farm\_tech} + \beta_5{log\__gfp_land}\]
+\[+ u_{0j} + u_{1j}{log\_rem\_lag} + u_{2j}{log\_labor} + u_{3j}{farm\_tech} + e_{ij}\]
+
+\[\left( \begin{matrix} \mu_{0j}\\
+\mu_{1j}\\
+\mu_{2j}\\
+\mu_{3j}
+\end{matrix}
+\right)
+\sim N\left( \left( \begin{matrix}
+0\\
+0\\
+0\\
+0
+\end{matrix} \right),
+\left (\begin{matrix}
+\sigma_0^2 & \sigma_{01} & \sigma_{02} & \sigma_{03} \\
+\sigma_{01} & \sigma_1^2 & \sigma_{12} & \sigma_{13} \\
+\sigma_{02} & \sigma_{12} & \sigma_2^2 & \sigma_{23} \\
+\sigma_{03} & \sigma_{13} & \sigma_{23} & \sigma_3^2 
+\end{matrix} \right) \equiv D \right)\]
+
+\[e_i \sim N\left( \left[\begin{matrix}
+0 \\
+0 \\
+0 \\
+0\\
+\end{matrix} \right],\left [\begin{matrix}
+\sigma^2 & \sigma^2\rho & \sigma^2\rho^2 & \sigma^2\rho^3 \\
+\sigma^2\rho & \sigma^2 & \sigma^2\rho & \sigma^2\rho^2 \\
+\sigma^2\rho^2 & \sigma^2\rho & \sigma^2 & \sigma^2\rho \\
+\sigma^2\rho^3 & \sigma^2\rho^2 & \sigma^2\rho & \sigma^2 \\
+\end{matrix} \right] \right)\]
+
+```{r, echo = FALSE}
+anova(m3, m4, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 3 and 4")
+
+anova(m4, m5, refit = FALSE) %>% kable(caption = "Likelihood Ratio Test: Model 4 and 5")
+```
+
+## Discussion
+
+After accounting for year, hired labor, farm technology, and average land owned, we found no statistically significant average association between remittances received in the previous year and GFP in the current year. However, the model that allowed this association to vary across households fit the data better, suggesting that the association may differ across households. As noted in the Introduction, remittances may help households cover farming expenses, while fewer people may be available for farm work when family members leave home. Our analysis did not directly test either mechanism, so we cannot determine whether they explain the differences suggested by the model.
+
+Using remittances received in the previous year clarifies the order of events, but it does not establish whether remittances caused changes in agricultural sales. In addition, GFP measures the estimated annual value of sales from 15 selected agricultural products and activities, so it does not directly measure farm profits or productivity. Because the sample included only households with recorded positive farm sales in at least one year, the findings may not apply to all households in the Chitwan Valley. Future research could examine how households use remittances and how the availability of household labor for farm work changes when family members leave home. This could help explain why the association between remittances and GFP may vary across households.
+
+## Conclusion
+
+Using data from the Chitwan Valley Family Study, we examined how remittances received in the previous year were related to household GFP in the current year. This association was not statistically significant on average among the households in our analysis. 
+

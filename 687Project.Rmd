@@ -999,6 +999,7 @@ knitr::kable(
   caption = "Model Comparison for Log Transformation"
 )
 ```
+
 ```{r}
 # Justification for log transformation: Full model
 
@@ -1087,7 +1088,7 @@ for (i in seq_along(vars)) {
 
   plot(x, y,
        xlab = titles[i],
-       ylab = "Log GFP",
+       ylab = "ln(1 + GFP)",
        main = titles[i],
        pch = 16,
        col = adjustcolor("gray40", 0.2))
