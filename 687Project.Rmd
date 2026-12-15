@@ -885,7 +885,8 @@ model_data <- analysis_data |>
     is.finite(land_avg),
     is.finite(log_land),
     !is.na(time),
-    !is.na(hhid)
+    !is.na(hhid),
+    !is.na(ethnic)
   ) |>
   mutate(
     hhid = factor(hhid),
@@ -900,6 +901,8 @@ cat("Households:", n_distinct(model_data$hhid), "\n")
 
 table(model_data$time_f)
 table(model_data$rem_lag_binary)
+table(model_data$ethnic, useNA = "ifany")
+levels(model_data$ethnic)
 ```
 
 ```{r}
@@ -932,7 +935,7 @@ cat("ICC:", ICC, "\n")
 
 m1 <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    log_labor + farm_tech + land_avg +
+    log_labor + farm_tech + land_avg + ethnic +
     (1 | hhid),
   data = model_data,
   REML = TRUE
@@ -948,7 +951,7 @@ isSingular(m1)
 # Model A: Neither predictor transformed
 trans_A <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    hired_lab + farm_tech + land_avg +
+    hired_lab + farm_tech + land_avg + ethnic +
     (1 | hhid),
   data = model_data,
   REML = FALSE
@@ -957,7 +960,7 @@ trans_A <- lmer(
 # Model B: Log-transformed labor only
 trans_B <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    log_labor + farm_tech + land_avg +
+    log_labor + farm_tech + land_avg + ethnic +
     (1 | hhid),
   data = model_data,
   REML = FALSE
@@ -966,7 +969,7 @@ trans_B <- lmer(
 # Model C: Log-transformed land only
 trans_C <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    hired_lab + farm_tech + log_land +
+    hired_lab + farm_tech + log_land + ethnic +
     (1 | hhid),
   data = model_data,
   REML = FALSE
@@ -975,7 +978,7 @@ trans_C <- lmer(
 # Model D: Both predictors log-transformed
 trans_D <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    log_labor + farm_tech + log_land +
+    log_labor + farm_tech + log_land + ethnic +
     (1 | hhid),
   data = model_data,
   REML = FALSE
@@ -1005,7 +1008,7 @@ knitr::kable(
 # Model A: Neither predictor transformed
 full_A <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    hired_lab + farm_tech + land_avg +
+    hired_lab + farm_tech + land_avg + ethnic +
     (1 + rem_lag_binary + hired_lab + farm_tech | hhid),
   data = model_data,
   REML = FALSE,
@@ -1015,7 +1018,7 @@ full_A <- lmer(
 # Model B: Log-transformed labor only
 full_B <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    log_labor + farm_tech + land_avg +
+    log_labor + farm_tech + land_avg + ethnic +
     (1 + rem_lag_binary + log_labor + farm_tech | hhid),
   data = model_data,
   REML = FALSE,
@@ -1025,7 +1028,7 @@ full_B <- lmer(
 # Model C: Log-transformed land only
 full_C <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    hired_lab + farm_tech + log_land +
+    hired_lab + farm_tech + log_land + ethnic +
     (1 + rem_lag_binary + hired_lab + farm_tech | hhid),
   data = model_data,
   REML = FALSE,
@@ -1035,7 +1038,7 @@ full_C <- lmer(
 # Model D: Both predictors log-transformed
 full_D <- lmer(
   log_gfp ~ time_f + rem_lag_binary +
-    log_labor + farm_tech + log_land +
+    log_labor + farm_tech + log_land + ethnic +
     (1 + rem_lag_binary + log_labor + farm_tech | hhid),
   data = model_data,
   REML = FALSE,
@@ -1116,7 +1119,7 @@ BIC(m0_ml, m1_ml)
 # Model 2: random intercept and all three random slopes
 
 m2 <- lmer(
-  log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg + 
+  log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg + ethnic +
     (1 + rem_lag_binary + log_labor + farm_tech | hhid),
   data = model_data,
   REML = TRUE,
@@ -1130,7 +1133,7 @@ isSingular(m2)
 ```{r}
 # Model 3: remove the random slope for remittance receipt
 m3 <- lmer(log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech +
-                   land_avg + (1 + log_labor + farm_tech | hhid),
+                   land_avg + ethnic +  (1 + log_labor + farm_tech | hhid),
                  data = model_data,
                  REML = TRUE,
                  control = lmerControl(optimizer = "bobyqa"))
@@ -1143,7 +1146,7 @@ isSingular(m3)
 # Model 4: Remove the random slope for hired labor
 
 m4 <- lmer(
-  log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg + 
+  log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg + ethnic +
     (1 + rem_lag_binary + farm_tech | hhid),
   data = model_data,
   REML = TRUE,
@@ -1157,7 +1160,7 @@ isSingular(m4)
 ```{r}
 # Model 5: Remove the random slope for farm technology
 
-m5 <- lmer(log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg +
+m5 <- lmer(log_gfp ~ time_f + rem_lag_binary + log_labor + farm_tech + land_avg + ethnic +
              (1 + rem_lag_binary + log_labor | hhid),
            data = model_data,
            REML = TRUE,
@@ -1194,6 +1197,7 @@ lrt_results |>
   knitr::kable(digits = 3, caption = "Mixture chi-square tests for random slopes")
 ```
 
+
 ```{r}
 # 18. residual covariance structure
 ```
@@ -1226,13 +1230,19 @@ modelsummary(
     "rem_lag_binary" = "Lagged remittance receipt (0/1)",
     "log_labor" = "ln(1 + Hired labor)",
     "farm_tech" = "Farm technology count (0-3)",
-    "land_avg" = "Average land owned"
+    "land_avg" = "Average land owned",
+    "ethnic(2) Hill Janajati" = "Hill Janajati",
+    "ethnic(3) Dalit" = "Dalit",
+    "ethnic(4) Newar" = "Newar",
+    "ethnic(5) Terai Janajati" = "Terai Janajati",
+    "ethnic(6) Others" = "Others"
 ),
-  gof_map = c("nobs"),
+  ggof_map = c("nobs", "AIC", "BIC"),
   fmt = 3,
   stars = c('*' = .05, '**' = .01, '***' = .001),
   title = "Multilevel Models Predicting ln(1 + GFP)",
-  notes = "* p < .05, ** p < .01, *** p < .001.")
+  notes = "Reference categories: Year 2065 BS and Brahmin/Chhetri. * p < .05, ** p < .01, *** p < .001."
+)
 ```
 
 
@@ -1279,7 +1289,7 @@ missing_check <- lapply(63:72, function(y) {
 
 missing_check <- bind_rows(missing_check)
 
-kable(
+knitr::kable(
   missing_check,
   caption = "Missingness in the original GFP components"
 )
@@ -1352,6 +1362,7 @@ subgroup_data <- analysis_data |>
   ) |>
   group_by(ethnic, year_bs) |>
   summarise(
+    n = n(),
     proportion = mean(above_threshold),
     .groups = "drop"
   )
@@ -1373,7 +1384,7 @@ ggplot(
   scale_y_continuous(limits = c(0, 1)) +
   labs(
     x = "Nepali year (BS)",
-    y = "Proportion",
+    y = "Proportion above the 75th percentile of GFP",
     color = "Ethnicity"
   ) +
   theme_classic()
