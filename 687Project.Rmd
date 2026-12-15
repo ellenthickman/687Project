@@ -1,11 +1,22 @@
 ---
-title: "687 Project"
+title: "687 Project Appendix"
 author: "Ellen Hickman, Wenyi Wang, & Beining Niu"
 date: "2026-09-12"
 output:
   pdf_document: default
   word_document: default
 ---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  results = "hide",
+  fig.show = "hide",
+  warning = FALSE,
+  message = FALSE
+)
+```
+
 # 1. Load necessary libraries
 ```{r}
 library(tidyverse)
@@ -910,61 +921,7 @@ trajectory_plot <- ggplot(
 trajectory_plot
 ```
 
-```{r}
-#Trajectories of binary lagged remittance
-
-set.seed(687)
-
-selected_hhs <- sample(unique(model_data$hhid), 20)
-
-remit_spag_plot_10 <-model_data |>
-  filter(hhid %in% selected_hhs) |>
-  ggplot(aes(x = year_bs, y = rem_lag_binary, group = hhid)) +
-  geom_line(alpha = 0.3, color = "gray40") +
-  geom_point(alpha = 0.5, color = "grey40") +
-  scale_x_continuous(breaks = 2065:2071) +
-  scale_y_continuous(breaks = c(0, 1)) +
-  labs(x = "Year (BS)", y = "Previous-year remittance receipt") +
-  theme_classic()
-
-remit_spag_plot_10
-
-ggsave(
-  filename = "remit_spag_plot_10.pdf",
-  plot = remit_spag_plot_10,
-  device = "pdf",
-  width = 6.5,
-  height = 4,
-  units = "in"
-)
-```
-
 # 15. prepare analytical sample
-
-```{r}
-# Justification for GFP transformation
-
-# compare original and log-transformed GFP
-summary(model_data$gfp)
-summary(model_data$log_gfp)
-
-# count and percentage of zero GFP observations
-sum(model_data$gfp == 0)
-mean(model_data$gfp == 0) * 100
-
-# distribution of original GFP
-hist(model_data$gfp,
-     breaks = 40,
-     main = "Original GFP",
-     xlab = "GFP (rupees)")
-
-# distribution of log-transformed GFP
-hist_log_transformed_gfp <- hist(model_data$log_gfp,
-     breaks = 40,
-     main = "Log-transformed GFP",
-     xlab = "ln(1 + GFP)")
-hist_log_transformed_gfp
-```
 
 ```{r}
 # Prepare a common analysis sample
@@ -998,6 +955,60 @@ table(model_data$time_f)
 table(model_data$rem_lag_binary)
 table(model_data$ethnic, useNA = "ifany")
 levels(model_data$ethnic)
+```
+
+```{r}
+# Justification for GFP transformation
+
+# compare original and log-transformed GFP
+summary(model_data$gfp)
+summary(model_data$log_gfp)
+
+# count and percentage of zero GFP observations
+sum(model_data$gfp == 0)
+mean(model_data$gfp == 0) * 100
+
+# distribution of original GFP
+hist(model_data$gfp,
+     breaks = 40,
+     main = "Original GFP",
+     xlab = "GFP (rupees)")
+
+# distribution of log-transformed GFP
+hist_log_transformed_gfp <- hist(model_data$log_gfp,
+     breaks = 40,
+     main = "Log-transformed GFP",
+     xlab = "ln(1 + GFP)")
+hist_log_transformed_gfp
+```
+
+```{r}
+#Trajectories of binary lagged remittance
+
+set.seed(687)
+
+selected_hhs <- sample(unique(model_data$hhid), 20)
+
+remit_spag_plot_10 <-model_data |>
+  filter(hhid %in% selected_hhs) |>
+  ggplot(aes(x = year_bs, y = rem_lag_binary, group = hhid)) +
+  geom_line(alpha = 0.3, color = "gray40") +
+  geom_point(alpha = 0.5, color = "grey40") +
+  scale_x_continuous(breaks = 2065:2071) +
+  scale_y_continuous(breaks = c(0, 1)) +
+  labs(x = "Year (BS)", y = "Previous-year remittance receipt") +
+  theme_classic()
+
+remit_spag_plot_10
+
+ggsave(
+  filename = "remit_spag_plot_10.pdf",
+  plot = remit_spag_plot_10,
+  device = "pdf",
+  width = 6.5,
+  height = 4,
+  units = "in"
+)
 ```
 
 # 16. Multilevel model fitting
@@ -1291,7 +1302,7 @@ lrt_results |>
 ```
 
 # 18. Multilevel model summary table
-```{r}
+```{r, results = 'asis'}
 # Store your 5 models
 models <- list(
   "Model 1" = m1,
@@ -1324,12 +1335,15 @@ modelsummary(
     "ethnic(5) Terai Janajati" = "Terai Janajati",
     "ethnic(6) Others" = "Others"
 ),
-  ggof_map = c("nobs", "AIC", "BIC"),
+  gof_map = c("nobs", "aic", "bic"),
   fmt = 3,
+  output = "data.frame",
   stars = c('*' = .05, '**' = .01, '***' = .001),
   title = "Multilevel Models Predicting ln(1 + GFP)",
   notes = "Reference categories: Year 2065 BS and Brahmin/Chhetri. * p < .05, ** p < .01, *** p < .001."
-)
+) |>
+  knitr::kable(formate = "latex", longtable = TRUE, booktabs = TRUE) |>
+  kableExtra::kable_styling(font_size = 7)
 ```
 
 
