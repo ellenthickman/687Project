@@ -853,7 +853,52 @@ trajectory_plot <- ggplot(
 trajectory_plot
 ```
 
+```{r}
+#Trajectories of binary lagged remittance
+
+set.seed(687)
+
+selected_hhs <- sample(unique(model_data$hhid), 20)
+
+model_data |>
+  filter(hhid %in% selected_hhs) |>
+  ggplot(aes(x = year_bs, y = rem_lag_binary, group = hhid)) +
+  geom_line(alpha = 0.3, color = "gray40") +
+  geom_point(alpha = 0.5, color = "grey40") +
+  scale_x_continuous(breaks = 2065:2071) +
+  scale_y_continuous(breaks = c(0, 1),
+                     labels = c("No", "Yes")) +
+  labs(x = "Year (BS)", y = "Previous-year remittance receipt") +
+  theme_classic()
+```
+
 # 15. prepare analytical sample
+
+```{r}
+# Justification for GFP transformation
+
+# compare original and log-transformed GFP
+summary(model_data$gfp)
+summary(model_data$log_gfp)
+
+# count and percentage of zero GFP observations
+sum(model_data$gfp == 0)
+mean(model_data$gfp == 0) * 100
+
+# distribution of original GFP
+hist(model_data$gfp,
+     breaks = 40,
+     main = "Original GFP",
+     xlab = "GFP (rupees)")
+
+# distribution of log-transformed GFP
+hist_log_transformed_gfp <- hist(model_data$log_gfp,
+     breaks = 40,
+     main = "Log-transformed GFP",
+     xlab = "ln(1 + GFP)")
+hist_log_transformed_gfp
+```
+
 ```{r}
 # Prepare a common analysis sample
 model_data <- analysis_data |>
