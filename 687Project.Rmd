@@ -442,18 +442,32 @@ remit_l |>
 
 ```{r}
 #### B. Binary Remittances
-remit_l |>
+remit_table <- remit_l |>
   filter(year >= 65) |>
   mutate(year = year + 2000L) |>
   group_by(year) |>
   summarise(
-    No = sum(rem_lag_binary == 0, na.rm = TRUE),
     Yes = sum(rem_lag_binary == 1, na.rm = TRUE),
-    Missing = sum(is.na(rem_lag_binary)),
-    Percent_Yes = round(mean(rem_lag_binary, na.rm = TRUE) * 100, 2),
+    No = sum(rem_lag_binary == 0, na.rm = TRUE),
+    Percent = round(mean(rem_lag_binary, na.rm = TRUE) * 100, 2),
     .groups = "drop"
-  ) |>
-  knitr::kable(caption = "Previous-year remittance receipt by outcome year (BS)")
+  )
+
+remit_table_tex <- knitr::kable(
+  remit_table,
+  format = "latex",
+  booktabs = TRUE,
+  col.names = c("Year (BS)", "Yes", "No", "\\% Yes"),
+  escape = FALSE,
+  digits = 2,
+  caption = "Previous year remittance receipt by outcome year (BS)",
+  label = "remit-binary"
+)
+
+writeLines(
+  as.character(remit_table_tex),
+  "remit_binary_table.tex"
+)
 ```
 
 ```{r}
@@ -490,6 +504,7 @@ farm_tech_all_years_plot <- remit_l |>
 farm_tech_all_years_plot
 
 ### Note: This plot excludes missing values.
+
 ```
 
 ```{r}
@@ -531,6 +546,15 @@ farm_tech_by_year_plot <- remit_l |>
 
 farm_tech_by_year_plot
 # Note: This plot excludes missing values and data in year 63 (only one observation).
+
+ggsave(
+  filename = "farmtech_year_plot.pdf",
+  plot = farm_tech_by_year_plot,
+  device = "pdf",
+  width = 6.5,
+  height = 4,
+  units = "in"
+)
 ```
 
 ```{r}
@@ -786,6 +810,15 @@ gfp_year_plot <- ggplot(
   )
 
 gfp_year_plot
+
+ggsave(
+  filename = "gfp_year_plot.pdf",
+  plot = gfp_year_plot,
+  device = "pdf",
+  width = 6.5,
+  height = 4,
+  units = "in"
+)
 ```
 
 ```{r}
