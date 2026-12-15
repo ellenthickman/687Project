@@ -617,6 +617,7 @@ labor_plot
 
 ```{r}
 # E. Land owned
+library(patchwork)
 
 ## i. Distribution of average land owned
 land_avg_plot <- remit_l |>
@@ -660,11 +661,25 @@ land_avg_log_plot <- remit_l |>
     color = "white",
     linewidth = 0.3
   ) +
-  labs(x = "ln(1 + average land owned in katha)",
+  labs(x = "ln(1 + Average land owned (katha))",
        y = "Number of households") +
   theme_classic(base_size = 11, base_family = "serif")
 
 land_avg_log_plot
+
+land_side_by_side <- land_avg_plot + land_avg_log_plot +
+  plot_layout(ncol = 2)
+
+land_side_by_side
+
+ggsave(
+  filename = "land_side_by_side.pdf",
+  plot = land_side_by_side,
+  device = "pdf",
+  width = 7,
+  height = 3.5,
+  units = "in"
+)
 ### iii. Distribution of land owned by year
 # land_plot_by_year <- remit_l |>
 #   filter(!is.na(land_owned), year != 63) |>
@@ -707,13 +722,22 @@ ethnicity_table$`Percent (%)` <- round(
 )
 
 # Display the table
-knitr::kable(
+ethnicity_tex <- knitr::kable(
   ethnicity_table,
+  format = "latex",
+  booktabs = TRUE,
   caption = paste0(
     "Ethnic composition of sample households (n = ",
     nrow(households), ")"
   ),
-  align = c("l", "r", "r")
+  label = "ethnicity",
+  align = c("l", "r", "r"),
+  digits = 1
+)
+
+writeLines(
+  as.character(ethnicity_tex),
+  "ethnicity_table.tex"
 )
 ```
 
@@ -893,7 +917,7 @@ set.seed(687)
 
 selected_hhs <- sample(unique(model_data$hhid), 20)
 
-model_data |>
+remit_spag_plot_10 <-model_data |>
   filter(hhid %in% selected_hhs) |>
   ggplot(aes(x = year_bs, y = rem_lag_binary, group = hhid)) +
   geom_line(alpha = 0.3, color = "gray40") +
@@ -902,6 +926,17 @@ model_data |>
   scale_y_continuous(breaks = c(0, 1)) +
   labs(x = "Year (BS)", y = "Previous-year remittance receipt") +
   theme_classic()
+
+remit_spag_plot_10
+
+ggsave(
+  filename = "remit_spag_plot_10.pdf",
+  plot = remit_spag_plot_10,
+  device = "pdf",
+  width = 6.5,
+  height = 4,
+  units = "in"
+)
 ```
 
 # 15. prepare analytical sample
