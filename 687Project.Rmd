@@ -5,17 +5,9 @@ date: "2026-09-12"
 output:
   pdf_document: default
   word_document: default
-fontsize: 12pt
-header-includes:
-  - \usepackage{float}
-  - \usepackage{setspace}
-  - \doublespacing
 ---
-
-## Introduction
-
+# 1. Load necessary libraries
 ```{r}
-## 1. Load necessary libraries
 library(tidyverse)
 library(readxl)
 library(lme4)
@@ -26,9 +18,12 @@ library(dplyr)
 options(scipen = 999)
 ```
 
-```{r, include = FALSE, tidy = FALSE}
-# 2. Import CVFS data: Labour Outmigration, Agricultural Productivity and Food Security, Nepal, 2064-2072
+# 2. Import CVFS data
+```{r}
+# Dataset: Labour Outmigration, Agricultural Productivity and Food Security
+# Nepal, 2064-2072
 
+# load data
 github_remittance_url <- paste0(
   "https://github.com/ellenthickman/687Project/raw/",
   "refs/heads/main/36755-0001-Data.rda"
@@ -39,12 +34,12 @@ loaded_names <- load(url(github_remittance_url), envir = temp_env)
 
 raw_data <- temp_env[[loaded_names[1]]]
 
-# inspect the raw dataset
+# check dataset dimensions
 dim(raw_data)
 ```
 
-```{r}
 # 3. select variables
+```{r}
 tv_prefixes <- c(
 
   # Farming
@@ -66,24 +61,25 @@ tv_prefixes <- c(
   "B17_5B_", "B17_6B_", "B17_7B_",
   "D30B_", "D31B_",
 
-  # Other model variables
+  # Farm technology, hired labor, and remittances
   "C18_", "C19_", "C20_", "C21_", "REM"
 )
-
-remit_w <- raw_data |>
-  select(
-    HHID,
-    ETHNICITY,
-    starts_with(tv_prefixes),
-    -ends_with(c("63", "72")) # Excluding year 2063 due to missing data in gfp indicator and 2072 due to missing variables and missing conversion data
-  ) 
+ 
+ 
+# Select relevant variables and retain years 2064-2071 BS
+# Exclude year 2063 due to missing data in gfp indicator
+# Exclude year 2072 due to missing variables and missing conversion data
+  
+  remit_w <- raw_data |>
+    select(
+      HHID, ETHNICITY, starts_with(tv_prefixes), -ends_with(c("63", "72"))) 
 
 # check the selected dataset
 dim(remit_w)
 ```
 
+# 4. Convert from wide to long
 ```{r}
-# 4. Transform from wide to long
 remit_l <- remit_w |>
   pivot_longer(
     cols = matches(
@@ -103,14 +99,13 @@ dim(remit_l)
 table(remit_l$year)
 ```
 
-## Methods
-### Data
-
-```{r, include = FALSE, tidy=FALSE}
 # 5. Price conversion
+```{r}
 # Create a gross farm product
 # Convert KG amounts to rupees per kg using Ministry of Agriculture data: https://caidmp.gov.np/downloadsfiles/special-issue-book-2072_price-%281%29-1692180081.pdf 
-  # Download data
+
+# Download price conversion data from github
+
   conversion_url <- "https://github.com/ellenthickman/687Project/raw/refs/heads/main/conversion.xlsx"
   
   tmp <- tempfile(fileext = ".xlsx")
@@ -119,10 +114,10 @@ table(remit_l$year)
   conversion_data <- read_excel(tmp)
   unlink(tmp)
   
-  # Lowercase all column names
+# Lowercase all column names
   conversion_data <- conversion_data %>% rename_with(tolower)
   
-  # Convert long data to wide format
+# Convert long data to wide format
   conversion_w <- conversion_data %>%
     pivot_wider(
       names_from = commodities,  # Column containing the future header names
@@ -130,7 +125,7 @@ table(remit_l$year)
       names_prefix = "price_"      # This creates columns like price_B11C_ so names don't clash
     )
   
-  # Join by year and multiply each crop column by its matching price column
+# Join by year and multiply each crop column by its matching price column
   remit_l <- remit_l %>%
     left_join(conversion_w, by = "year") %>%
     mutate(
@@ -144,13 +139,13 @@ table(remit_l$year)
     # Optional: drop the temporary price columns to keep your dataset clean
     select(-starts_with("price_"))
 
-  #check results
+# check results
   print(conversion_w)
   dim(remit_l)
 ```
 
+# 6. handle missing values
 ```{r}
-## 6. handle missing values
 gfp_vars <- c("B11C_rupees", # Rice (KG originally)
               "B12C_rupees", # Maize (KG originally)
               "B13C_rupees", # Wheat (KG originally)
@@ -231,8 +226,8 @@ gfp_vars <- c("B11C_rupees", # Rice (KG originally)
   dim(remit_l)
 ```
 
+# 7. Calculate GFP
 ```{r}
-## 7. Calculate GFP
 remit_l <- remit_l |>
   mutate(
     n_missing_gfp = rowSums(
@@ -264,8 +259,8 @@ remit_l <- remit_l |>
   dim(remit_l)
 ```
 
+# 8. sample selection 
 ```{r}
-## 8. sample selection 
   # Delete households who aren't farming for all years
 remit_l <- remit_l %>%
   group_by(HHID) %>%
@@ -325,8 +320,8 @@ remit_l <- remit_l |>
 dim(remit_l)
 ```
 
-```{r}
 # 9. Rename variables
+```{r}
 remit_l <- remit_l |>
   rename(
     rem = REM,
@@ -343,8 +338,8 @@ remit_l <- remit_l |>
 names(remit_l)
 ```
 
-```{r}
 # 10. Create farm technology indicator
+```{r}
 remit_l <- remit_l |>
   mutate(
     tractor_used = case_when(
@@ -365,8 +360,8 @@ table(remit_l$motor_used, useNA = "ifany")
 table(remit_l$farm_tech, useNA = "ifany")
 ```
 
-```{r}
 # 11. Transform land owned from a time variant to a time invariant variable
+```{r}
 # Summary of land owned by year
 remit_l |>
   group_by(year) |>
@@ -404,9 +399,8 @@ remit_l |>
   summary()
 ```
 
-```{r}
 # 12. binary and lagged remittance
-
+```{r}
 remit_l <- remit_l |>
   mutate(rem_binary = case_when(
     rem == 0 ~ 0,
@@ -428,9 +422,8 @@ table(remit_l$rem_binary, useNA = "ifany")
 table(remit_l$rem_lag_binary, useNA = "ifany")
 ```
 
-### Descriptive statistics
-```{r}
 # 13. descriptive statistics
+```{r}
 #### A. Gross farm product
 remit_l |>
   mutate(year = year + 2000L) |>
@@ -446,8 +439,6 @@ remit_l |>
   mutate(across(where(is.numeric), \(x) round(x, 0))) |>
   knitr::kable(caption = "Summary of Gross Farm Product by year (Rupees)")
 ```
-
-### B. Binary Remittances
 
 ```{r}
 #### B. Binary Remittances
@@ -501,7 +492,7 @@ farm_tech_all_years_plot
 ### Note: This plot excludes missing values.
 ```
 
-```{r farm-tech-by-year, echo=FALSE, tidy=FALSE, fig.width=7, fig.height=6, out.width="50%", fig.align="center", fig.cap="Distribution of farm technology use by year, 2064–2071 (Bikram Sambat). The indicator counts use of tractors, threshers, and motors (0–3). Observations with missing indicators are excluded."}
+```{r}
 # iii. Distribution of farm tech indicator by year 
 farm_tech_by_year_plot <- remit_l |>
   filter(!is.na(farm_tech)) |>
@@ -542,8 +533,7 @@ farm_tech_by_year_plot
 # Note: This plot excludes missing values and data in year 63 (only one observation).
 ```
 
-
-```{r, echo = FALSE}
+```{r}
 ### D. # of Hired laborers
 
 ## i. summary of hired labors by year
@@ -563,7 +553,6 @@ remit_l |>
 ```
 
 ```{r}
-
 # ii. Distribution of hired labor by year
 labor_plot <- remit_l |>
   filter(!is.na(hired_lab)) |>
@@ -704,9 +693,8 @@ knitr::kable(
 )
 ```
 
-```{r}
 ## 14. Log transformation
-
+```{r}
 analysis_data <- remit_l |>
   mutate(year_bs = 2000L + year,
          time = year - 64,
@@ -865,14 +853,9 @@ trajectory_plot <- ggplot(
 trajectory_plot
 ```
 
-### Multilevel model results
+# 15. prepare analytical sample
 ```{r}
-### 15. prepare analytical sample
-#### i. Mutli-level for continuous outcome
 # Prepare a common analysis sample
-# Keep the same households and observations
-# for all model comparisons
-
 model_data <- analysis_data |>
   filter(
     year >= 65,
@@ -905,9 +888,9 @@ table(model_data$ethnic, useNA = "ifany")
 levels(model_data$ethnic)
 ```
 
+# 16. Multilevel model fitting
 ```{r}
-####Empty Model (Unconditional Model)
-# Random intercept only
+# Model 0: Household random intercept only
 m0 <- lmer(
   log_gfp ~ 1 + (1 | hhid),
   data = model_data,
@@ -927,22 +910,6 @@ ICC <- var_hh / (var_hh + var_resid)
 cat("Household variance:", var_hh, "\n")
 cat("Residual variance:", var_resid, "\n")
 cat("ICC:", ICC, "\n")
-```
-
-```{r}
-# Time, remittances, labor, farm technology and land
-# Model 1: fixed effects with household random intercept
-
-m1 <- lmer(
-  log_gfp ~ time_f + rem_lag_binary +
-    log_labor + farm_tech + land_avg + ethnic +
-    (1 | hhid),
-  data = model_data,
-  REML = TRUE
-)
-
-summary(m1)
-isSingular(m1)
 ```
 
 ```{r}
@@ -1102,6 +1069,20 @@ for (i in seq_along(vars)) {
 par(mfrow = c(1, 1))
 ```
 
+```{r}
+# Model 1: fixed effects with household random intercept
+
+m1 <- lmer(
+  log_gfp ~ time_f + rem_lag_binary +
+    log_labor + farm_tech + land_avg + ethnic +
+    (1 | hhid),
+  data = model_data,
+  REML = TRUE
+)
+
+summary(m1)
+isSingular(m1)
+```
 
 ```{r}
 # Compare M0 and M1
@@ -1171,9 +1152,8 @@ summary(m5)
 isSingular(m5)
 ```
 
-```{r}
 # 17. Mixture Chi-square Tests
-
+```{r}
 #Calculate likelihood ratio statistics
 lrt_rem <- 2 * as.numeric(logLik(m2) - logLik(m3))
 lrt_labor <- 2 * as.numeric(logLik(m2) - logLik(m4))
@@ -1198,14 +1178,8 @@ lrt_results |>
   knitr::kable(digits = 3, caption = "Mixture chi-square tests for random slopes")
 ```
 
-
+# 18. Multilevel model summary table
 ```{r}
-# 18. residual covariance structure
-```
-
-
-```{r}
-# 19. Multilevel model summary table
 # Store your 5 models
 models <- list(
   "Model 1" = m1,
@@ -1245,8 +1219,6 @@ modelsummary(
   notes = "Reference categories: Year 2065 BS and Brahmin/Chhetri. * p < .05, ** p < .01, *** p < .001."
 )
 ```
-
-
 
 
 ## Supplementary Data diagnostics
